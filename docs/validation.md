@@ -25,3 +25,7 @@ No ejecutados aquí: Docker Compose, imágenes Go 1.27.5 y Sonar Scanner, Qualit
 - GTK/WebKitGTK host needs a real compilation and desktop test using Docker Compose; verify APT dependencies before installing the DEB. The interface is not a pure native widget migration.
 - Spanish/English installer strings are provided; technical diagnostics may remain in their original language. Manager localization, tray, full compute validation and privileged APT transactions are pending.
 - Retention is one managed recovery copy per component and reference version after successful checks; unrecognized or unverified copies are preserved. Compute checks without an existing executable probe only verify linkage, not a GPU kernel. System package rollback is not yet implemented.
+
+## Installer authorization and manager settings
+
+Cancel the system authorization dialog and verify that setup and installation remain disabled. Retry authentication, then check that the installation plan can be reviewed. Recheck authorization after expiry before any component mutation. Open Graphics Software without root; test system, light and dark themes, language selection and persistence, and verify that operation details are only visible for relevant operations. Third-party licensing and the bilingual terms are accessible in the package documentation. Real Polkit, GTK/WebKitGTK, Deepin and the release quality gate require platform validation.

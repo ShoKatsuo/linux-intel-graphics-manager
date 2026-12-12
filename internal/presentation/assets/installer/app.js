@@ -26,10 +26,11 @@ function buttons() {
     show('analyze', stage === 1);
     show('next', stage === 0 || stage === 1);
     show('reboot', stage === 3);
-    show('retryAuth', stage === 0 && !busy);
+    show('retryAuth', (stage === 0 || stage === 1) && !report.AdminAuthorized && !busy);
     text('next', stage === 0 ? 'Continuar' : 'Instalar');
-    $('next').disabled = busy || ! $('terms').checked || (stage === 1 && !approved);
+    $('next').disabled = busy || !report.AdminAuthorized || ! $('terms').checked || (stage === 1 && !approved);
     for (const id of ['analyze', 'back', 'quit', 'reboot', 'tryHWE', 'keepMesa', 'skipBlocked']) $(id).disabled = busy;
+    $('analyze').disabled = busy || !report.AdminAuthorized;
     text('quit', stage === 3 ? 'Salir' : 'Cancelar');
     for (const id of controls) $(id).disabled = busy || (!report.Supported && id !== 'manager');
 }
@@ -44,7 +45,7 @@ function resetPlan() {
 function schedulePlan() {
     clearTimeout(debounce);
     resetPlan();
-    debounce = setTimeout(() => { if (stage === 1 && !busy) action('plan'); }, 220);
+    debounce = setTimeout(() => { if (stage === 1 && !busy && report.AdminAuthorized) action('plan'); }, 220);
 }
 for (const id of controls) $(id).onchange = schedulePlan;
 function list(id, values) {
@@ -58,7 +59,7 @@ function list(id, values) {
 }
 function results(id, value) { list(id, Object.entries(value.Results || {}).map(([key, status]) => tr(key) + ' — ' + tr(status))); }
 function presentPlan(r) {
-    approved = !r.Error && !r.SystemChangesRequired;
+    approved = r.AdminAuthorized && !r.Error && !r.SystemChangesRequired;
     const message = friendlyError(r.Error) || (r.SystemChangesRequired ? 'Algunos componentes requieren permisos administrativos. Esta versión todavía no puede instalarlos. Puedes omitirlos y continuar.' : 'Todo listo. Puedes instalar los componentes seleccionados.');
     text('notice', message);
     $('notice').className = approved ? 'good' : 'warn';
@@ -75,8 +76,10 @@ function presentPlan(r) {
     list('removalList', (r.RemovalPreview || []).map(x => x.Package + ' — ' + (x.Description || 'Descripción no disponible') + ' (' + x.Version + ')'));
 }
 function update(r) {
+    const justAuthorized = !report.AdminAuthorized && r.AdminAuthorized;
     busy = r.Busy;
     report = r;
+    if (!busy && justAuthorized && stage === 1) schedulePlan();
     text('scanTitle', busy && r.LastAction === 'scan' ? 'Comprobando tu equipo' : 'Tu equipo');
     text('distro', r.Distro || 'Detectando distribución…');
     text('family', r.Family);
@@ -140,7 +143,7 @@ async function refresh() {
     } finally { reading = false; }
 }
 async function action(name) {
-    if (busy || sending) return;
+    if (busy || sending || (['plan','install'].includes(name) && !report.AdminAuthorized)) return;
     clearTimeout(debounce);
     epoch++;
     sending = true;
@@ -154,9 +157,11 @@ async function action(name) {
         text('notice', error.message);
         text('installstatus', error.message);
         if (stage === 3) text('finishText', error.message);
+        if (name === 'install' && stage === 2) { text('finishTitle', 'Instalación finalizada con incidencias'); text('finishText', error.message); page(3); }
     } finally { sending = false; buttons(); await refresh(); }
 }
 $('next').onclick = () => {
+    if (!report.AdminAuthorized || busy || !$('terms').checked) return;
     if (stage === 0) { page(1); schedulePlan(); }
     else if (approved) { page(2); action('install'); }
 };

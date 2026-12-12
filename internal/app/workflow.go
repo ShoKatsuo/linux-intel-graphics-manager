@@ -22,6 +22,7 @@ type Report struct {
 	Busy                                      bool
 	Status, Log, Prompt, Mode                 string
 	AdminStatus, ProtectionStatus             string
+	AdminAuthorized                           bool
 	GPUs                                      []GPU
 	Packages                                  map[string]string
 	Warnings                                  []string
@@ -252,7 +253,7 @@ func (m *Application) preflight(r Request) error {
 	return nil
 }
 func (m *Application) do(r Request) error {
-	if product == "manager" && in([]string{"plan", "install", "manager"}, r.Action) {
+	if product == "manager" && !in([]string{"scan", "open-installer", "graphics", "compute", "media", "video", "restore-compute", "restore-media", "launch"}, r.Action) {
 		return errors.New("Abre el asistente de actualizaciones independiente.")
 	}
 	if product == "installer" && !in([]string{"scan", "plan", "install", "reboot", "authorize"}, r.Action) {
@@ -264,15 +265,17 @@ func (m *Application) do(r Request) error {
 	switch r.Action {
 	case "scan":
 		if product == "installer" && !testMode {
-			m.authorize()
+			_ = m.authorize()
 		}
 		m.scan()
 		return nil
 	case "authorize":
-		m.authorize()
-		return nil
+		return m.authorize()
 	case "plan":
 		if product == "installer" {
+			if e := m.requireAuthorization(checkAdmin); e != nil {
+				return e
+			}
 			return m.preflight(r)
 		}
 		return m.mesa(r)
@@ -280,6 +283,9 @@ func (m *Application) do(r Request) error {
 		if product == "installer" {
 			if !r.AcceptTerms {
 				return errors.New("Debes aceptar los términos antes de instalar.")
+			}
+			if e := m.requireAuthorization(checkAdmin); e != nil {
+				return e
 			}
 			if e := m.preflight(r); e != nil {
 				return e
@@ -289,6 +295,9 @@ func (m *Application) do(r Request) error {
 			m.mu.Unlock()
 			if needsRoot {
 				return errSystemChangesDisabled
+			}
+			if e := m.requireAuthorization(checkAdmin); e != nil {
+				return e
 			}
 		}
 		if !r.Mesa && !r.Compute && !r.Media && !r.InstallManager {

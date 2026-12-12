@@ -65,7 +65,7 @@ int main(int argc, char **argv) {
     if (parent == 1 || prctl(PR_SET_PDEATHSIG, SIGTERM) || getppid() != parent) return 2;
     const gboolean installer = !strcmp(role, "installer");
     const char *identity = installer ? "intel-graphics-installer" : "intel-graphics-manager";
-    const char *title = installer ? "Graphics Driver Installer" : "Graphics Software";
+    const char *title = installer ? "Graphics Driver Installer" : "Graphics Software — Intel graphics";
     g_set_prgname(identity);
     g_set_application_name(title);
     if (!gtk_init_check(NULL, NULL)) return 3;

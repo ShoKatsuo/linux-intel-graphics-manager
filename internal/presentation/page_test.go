@@ -1,6 +1,7 @@
 package presentation
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -59,7 +60,7 @@ func TestLanguageSelection(t *testing.T) {
 
 func TestIndependentGraphicsSoftwareNavigation(t *testing.T) {
 	page := Page("manager", "test")
-	for _, item := range []string{"Graphics Software</title>", "Proyecto independiente", `data-page="display"`, `data-page="profiles"`, `data-page="tests"`, `data-action="open-installer"`, "todavía no está integrada"} {
+	for _, item := range []string{"Graphics Software — Intel graphics</title>", "Edición comunitaria no oficial", `data-page="display"`, `data-page="profiles"`, `data-page="tests"`, `data-action="open-installer"`, `data-page="settings"`, `id="theme"`, `id="language"`} {
 		if !strings.Contains(page, item) {
 			t.Fatal("missing", item)
 		}
@@ -74,6 +75,42 @@ func TestInstallerFinalActionsAndLanguagePreview(t *testing.T) {
 	for _, expected := range []string{`show('reboot', stage === 3);`, `stage === 3 ? 'Salir' : 'Cancelar'`, `id="retryAuth"`, `id="protectionStatus"`, `value="qu"`, `value="pt"`, `value="zh-Hans"`, `id="translationNote"`, `Planned translations`} {
 		if !strings.Contains(p, expected) {
 			t.Fatal("missing", expected)
+		}
+	}
+}
+
+func TestInstallerTermsAndAuthorizationGate(t *testing.T) {
+	p := Page("installer", "test")
+	for _, expected := range []string{"1. Naturaleza y alcance", "1. Nature and scope", "!report.AdminAuthorized", "id=\"termsES\"", "id=\"termsEN\""} {
+		if !strings.Contains(p, expected) {
+			t.Fatal(expected)
+		}
+	}
+	if strings.Contains(p, "__TERMS_ES__") || strings.Contains(p, "__TERMS_EN__") {
+		t.Fatal("unresolved terms")
+	}
+}
+func TestManagerHasContextualActions(t *testing.T) {
+	p := Page("manager", "test")
+	for _, expected := range []string{`id="operation" class="card hidden"`, `data-page="video"`, `data-page="settings"`, `data-theme=light`, `value="qu"`, `fetch('preferences'`} {
+		if !strings.Contains(p, expected) {
+			t.Fatal(expected)
+		}
+	}
+	if strings.Contains(p, `data-action="reboot"`) || strings.Contains(p, `id="quit"`) {
+		t.Fatal("unconditional system actions")
+	}
+}
+
+func TestPackagedTermsMatchDisplayedTerms(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/legal/terms-of-use.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"es", "en"} {
+		data, err := assets.ReadFile("assets/installer/terms." + lang + ".txt")
+		if err != nil || !strings.Contains(string(doc), strings.TrimSpace(string(data))) {
+			t.Fatal(lang, err)
 		}
 	}
 }

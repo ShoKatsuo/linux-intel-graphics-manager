@@ -37,8 +37,8 @@ func TestInstallationRequiresTerms(t *testing.T) {
 	product = "installer"
 	defer func() { product = old }()
 	m := &Application{}
-	if err := m.do(Request{Action: "install", InstallManager: true}); err == nil {
-		t.Fatal("terms not enforced")
+	if err := m.do(Request{Action: "install", InstallManager: true}); err == nil || err.Error() != "Debes aceptar los términos antes de instalar." {
+		t.Fatal("terms not enforced", err)
 	}
 }
 

@@ -502,6 +502,88 @@ const languagePacks = {
     "Salir": "Kunan yapamanta qallariy"
   }
 };
+
+// Shared application vocabulary. Additional language packs are previews.
+for (const [source, target] of Object.entries({
+  "Edición comunitaria no oficial": "Unofficial community edition",
+  "Edición comunitaria no oficial.": "Unofficial community edition.",
+  "Se requiere autorización administrativa para instalar. Solicita autorización nuevamente.": "Administrator authorization is required to install. Request authorization again.",
+  "Autorización administrativa concedida.": "Administrator authorization granted.",
+  "Los términos están disponibles en español e inglés.": "The terms are available in Spanish and English.",
+  "Inicio": "Home",
+  "Perfiles": "Profiles",
+  "Gráficos": "Graphics",
+  "Pantalla": "Display",
+  "Rendimiento": "Performance",
+  "Vídeo": "Video",
+  "Controladores": "Drivers",
+  "Recuperación": "Recovery",
+  "Configuración": "Settings",
+  "Información": "About",
+  "Buscar actualizaciones": "Check for updates",
+  "Estado del equipo": "System status",
+  "Sistema": "System",
+  "Configuración por aplicación": "Application profiles",
+  "Los ajustes afectan solo al programa que abras desde este panel.": "Settings apply only to the application launched from this panel.",
+  "Perfil": "Profile",
+  "Gráficos Mesa": "Mesa graphics",
+  "Cómputo local": "Local compute",
+  "Vídeo local": "Local video",
+  "Automática": "Automatic",
+  "Ruta del programa": "Application path",
+  "Abrir aplicación": "Launch application",
+  "Gráficos 3D": "3D graphics",
+  "OpenGL, Vulkan y extensiones ray tracing.": "OpenGL, Vulkan and ray tracing extensions.",
+  "Comprobar gráficos": "Check graphics",
+  "Configuración del sistema": "System settings",
+  "Utiliza la configuración de pantalla de tu escritorio.": "Use your desktop display settings.",
+  "Cómputo": "Compute",
+  "Comprueba las bibliotecas y la prueba Level Zero local si está disponible.": "Check the libraries and local Level Zero test if available.",
+  "Comprobar cómputo": "Check compute",
+  "Multimedia": "Media",
+  "Inicialización VA-API de cada GPU Intel.": "VA-API initialization for each Intel GPU.",
+  "Comprobar VA-API": "Check VA-API",
+  "Vídeo real": "Video test",
+  "Codificación y decodificación H.264, HEVC y AV1.": "H.264, HEVC and AV1 encoding and decoding.",
+  "Ejecutar prueba": "Run test",
+  "Actualizaciones": "Updates",
+  "Consulta las versiones disponibles mediante el instalador.": "Check available versions through the installer.",
+  "Restaurar copia": "Restore backup",
+  "Apariencia": "Appearance",
+  "Tema": "Theme",
+  "Oscuro": "Dark",
+  "Claro": "Light",
+  "Idioma de la aplicación": "Application language",
+  "Compatible con gráficos Intel. Sin afiliación, patrocinio ni respaldo de Intel.": "Compatible with Intel graphics. Not affiliated with, sponsored or endorsed by Intel.",
+  "Código propio: Apache-2.0. Agradecemos a Intel, Linux DRM, Mesa, LLVM, Khronos, oneAPI, LibVA, Go, GTK y WebKitGTK.": "Original code: Apache-2.0. Thanks to Intel, Linux DRM, Mesa, LLVM, Khronos, oneAPI, LibVA, Go, GTK and WebKitGTK.",
+  "Avisos, términos y licencias: /usr/share/doc/intel-graphics-assistant/": "Notices, terms and licenses: /usr/share/doc/intel-graphics-assistant/",
+  "No se recopila telemetría.": "No telemetry is collected.",
+  "Sensores no disponibles": "Sensors unavailable",
+  "No se detectaron nodos de GPU Intel.": "No Intel GPU nodes detected.",
+  "No se pudo comunicar con el ejecutable local.": "Could not communicate with the local executable.",
+  "No se pudieron guardar las preferencias.": "Could not save preferences."
+})) translations.set(source,target);
+Object.assign(languagePacks["pt"], {"Inicio": "Início", "Perfiles": "Perfis", "Gráficos": "Gráficos", "Pantalla": "Ecrã", "Rendimiento": "Desempenho", "Vídeo": "Vídeo", "Controladores": "Controladores", "Recuperación": "Recuperação", "Configuración": "Definições", "Información": "Informações", "Apariencia": "Aparência", "Tema": "Tema", "Oscuro": "Escuro", "Claro": "Claro", "Idioma de la aplicación": "Idioma da aplicação", "Buscar actualizaciones": "Procurar atualizações"});
+Object.assign(languagePacks["fr"], {"Inicio": "Accueil", "Perfiles": "Profils", "Gráficos": "Graphiques", "Pantalla": "Affichage", "Rendimiento": "Performances", "Vídeo": "Vidéo", "Controladores": "Pilotes", "Recuperación": "Récupération", "Configuración": "Paramètres", "Información": "À propos", "Apariencia": "Apparence", "Tema": "Thème", "Oscuro": "Sombre", "Claro": "Clair", "Idioma de la aplicación": "Langue de l’application", "Buscar actualizaciones": "Rechercher des mises à jour"});
+Object.assign(languagePacks["it"], {"Inicio": "Home", "Perfiles": "Profili", "Gráficos": "Grafica", "Pantalla": "Schermo", "Rendimiento": "Prestazioni", "Vídeo": "Video", "Controladores": "Driver", "Recuperación": "Ripristino", "Configuración": "Impostazioni", "Información": "Informazioni", "Apariencia": "Aspetto", "Tema": "Tema", "Oscuro": "Scuro", "Claro": "Chiaro", "Idioma de la aplicación": "Lingua dell’applicazione", "Buscar actualizaciones": "Verifica aggiornamenti"});
+Object.assign(languagePacks["ro"], {"Inicio": "Acasă", "Perfiles": "Profiluri", "Gráficos": "Grafică", "Pantalla": "Afișaj", "Rendimiento": "Performanță", "Vídeo": "Video", "Controladores": "Drivere", "Recuperación": "Recuperare", "Configuración": "Setări", "Información": "Despre", "Apariencia": "Aspect", "Tema": "Temă", "Oscuro": "Întunecat", "Claro": "Luminos", "Idioma de la aplicación": "Limba aplicației", "Buscar actualizaciones": "Caută actualizări"});
+Object.assign(languagePacks["ca"], {"Inicio": "Inici", "Perfiles": "Perfils", "Gráficos": "Gràfics", "Pantalla": "Pantalla", "Rendimiento": "Rendiment", "Vídeo": "Vídeo", "Controladores": "Controladors", "Recuperación": "Recuperació", "Configuración": "Configuració", "Información": "Informació", "Apariencia": "Aparença", "Tema": "Tema", "Oscuro": "Fosc", "Claro": "Clar", "Idioma de la aplicación": "Idioma de l’aplicació", "Buscar actualizaciones": "Cerca actualitzacions"});
+Object.assign(languagePacks["gl"], {"Inicio": "Inicio", "Perfiles": "Perfís", "Gráficos": "Gráficos", "Pantalla": "Pantalla", "Rendimiento": "Rendemento", "Vídeo": "Vídeo", "Controladores": "Controladores", "Recuperación": "Recuperación", "Configuración": "Configuración", "Información": "Información", "Apariencia": "Aparencia", "Tema": "Tema", "Oscuro": "Escuro", "Claro": "Claro", "Idioma de la aplicación": "Idioma da aplicación", "Buscar actualizaciones": "Buscar actualizacións"});
+Object.assign(languagePacks["de"], {"Inicio": "Start", "Perfiles": "Profile", "Gráficos": "Grafik", "Pantalla": "Anzeige", "Rendimiento": "Leistung", "Vídeo": "Video", "Controladores": "Treiber", "Recuperación": "Wiederherstellung", "Configuración": "Einstellungen", "Información": "Info", "Apariencia": "Darstellung", "Tema": "Design", "Oscuro": "Dunkel", "Claro": "Hell", "Idioma de la aplicación": "Anwendungssprache", "Buscar actualizaciones": "Nach Updates suchen"});
+Object.assign(languagePacks["nl"], {"Inicio": "Start", "Perfiles": "Profielen", "Gráficos": "Grafische instellingen", "Pantalla": "Beeldscherm", "Rendimiento": "Prestaties", "Vídeo": "Video", "Controladores": "Stuurprogramma’s", "Recuperación": "Herstel", "Configuración": "Instellingen", "Información": "Over", "Apariencia": "Weergave", "Tema": "Thema", "Oscuro": "Donker", "Claro": "Licht", "Idioma de la aplicación": "Taal van de toepassing", "Buscar actualizaciones": "Controleren op updates"});
+Object.assign(languagePacks["ru"], {"Inicio": "Главная", "Perfiles": "Профили", "Gráficos": "Графика", "Pantalla": "Дисплей", "Rendimiento": "Производительность", "Vídeo": "Видео", "Controladores": "Драйверы", "Recuperación": "Восстановление", "Configuración": "Настройки", "Información": "О программе", "Apariencia": "Внешний вид", "Tema": "Тема", "Oscuro": "Тёмная", "Claro": "Светлая", "Idioma de la aplicación": "Язык приложения", "Buscar actualizaciones": "Проверить обновления"});
+Object.assign(languagePacks["uk"], {"Inicio": "Головна", "Perfiles": "Профілі", "Gráficos": "Графіка", "Pantalla": "Дисплей", "Rendimiento": "Продуктивність", "Vídeo": "Відео", "Controladores": "Драйвери", "Recuperación": "Відновлення", "Configuración": "Налаштування", "Información": "Про програму", "Apariencia": "Вигляд", "Tema": "Тема", "Oscuro": "Темна", "Claro": "Світла", "Idioma de la aplicación": "Мова програми", "Buscar actualizaciones": "Перевірити оновлення"});
+Object.assign(languagePacks["pl"], {"Inicio": "Start", "Perfiles": "Profile", "Gráficos": "Grafika", "Pantalla": "Ekran", "Rendimiento": "Wydajność", "Vídeo": "Wideo", "Controladores": "Sterowniki", "Recuperación": "Odzyskiwanie", "Configuración": "Ustawienia", "Información": "Informacje", "Apariencia": "Wygląd", "Tema": "Motyw", "Oscuro": "Ciemny", "Claro": "Jasny", "Idioma de la aplicación": "Język aplikacji", "Buscar actualizaciones": "Sprawdź aktualizacje"});
+Object.assign(languagePacks["zh-Hans"], {"Inicio": "主页", "Perfiles": "配置文件", "Gráficos": "图形", "Pantalla": "显示", "Rendimiento": "性能", "Vídeo": "视频", "Controladores": "驱动程序", "Recuperación": "恢复", "Configuración": "设置", "Información": "关于", "Apariencia": "外观", "Tema": "主题", "Oscuro": "深色", "Claro": "浅色", "Idioma de la aplicación": "应用语言", "Buscar actualizaciones": "检查更新"});
+Object.assign(languagePacks["zh-Hant"], {"Inicio": "首頁", "Perfiles": "設定檔", "Gráficos": "圖形", "Pantalla": "顯示", "Rendimiento": "效能", "Vídeo": "影片", "Controladores": "驅動程式", "Recuperación": "復原", "Configuración": "設定", "Información": "關於", "Apariencia": "外觀", "Tema": "主題", "Oscuro": "深色", "Claro": "淺色", "Idioma de la aplicación": "應用程式語言", "Buscar actualizaciones": "檢查更新"});
+Object.assign(languagePacks["ja"], {"Inicio": "ホーム", "Perfiles": "プロファイル", "Gráficos": "グラフィックス", "Pantalla": "ディスプレイ", "Rendimiento": "パフォーマンス", "Vídeo": "ビデオ", "Controladores": "ドライバー", "Recuperación": "復元", "Configuración": "設定", "Información": "情報", "Apariencia": "外観", "Tema": "テーマ", "Oscuro": "ダーク", "Claro": "ライト", "Idioma de la aplicación": "アプリの言語", "Buscar actualizaciones": "更新を確認"});
+Object.assign(languagePacks["ko"], {"Inicio": "홈", "Perfiles": "프로필", "Gráficos": "그래픽", "Pantalla": "디스플레이", "Rendimiento": "성능", "Vídeo": "비디오", "Controladores": "드라이버", "Recuperación": "복구", "Configuración": "설정", "Información": "정보", "Apariencia": "모양", "Tema": "테마", "Oscuro": "어둡게", "Claro": "밝게", "Idioma de la aplicación": "앱 언어", "Buscar actualizaciones": "업데이트 확인"});
+Object.assign(languagePacks["ar"], {"Inicio": "الرئيسية", "Perfiles": "ملفات التعريف", "Gráficos": "الرسومات", "Pantalla": "الشاشة", "Rendimiento": "الأداء", "Vídeo": "الفيديو", "Controladores": "برامج التشغيل", "Recuperación": "الاسترداد", "Configuración": "الإعدادات", "Información": "حول", "Apariencia": "المظهر", "Tema": "السمة", "Oscuro": "داكن", "Claro": "فاتح", "Idioma de la aplicación": "لغة التطبيق", "Buscar actualizaciones": "التحقق من التحديثات"});
+Object.assign(languagePacks["hi"], {"Inicio": "होम", "Perfiles": "प्रोफ़ाइल", "Gráficos": "ग्राफ़िक्स", "Pantalla": "डिस्प्ले", "Rendimiento": "प्रदर्शन", "Vídeo": "वीडियो", "Controladores": "ड्राइवर", "Recuperación": "पुनर्प्राप्ति", "Configuración": "सेटिंग्स", "Información": "जानकारी", "Apariencia": "दिखावट", "Tema": "थीम", "Oscuro": "गहरा", "Claro": "हल्का", "Idioma de la aplicación": "ऐप की भाषा", "Buscar actualizaciones": "अपडेट जाँचें"});
+Object.assign(languagePacks["tr"], {"Inicio": "Ana sayfa", "Perfiles": "Profiller", "Gráficos": "Grafikler", "Pantalla": "Ekran", "Rendimiento": "Performans", "Vídeo": "Video", "Controladores": "Sürücüler", "Recuperación": "Kurtarma", "Configuración": "Ayarlar", "Información": "Hakkında", "Apariencia": "Görünüm", "Tema": "Tema", "Oscuro": "Koyu", "Claro": "Açık", "Idioma de la aplicación": "Uygulama dili", "Buscar actualizaciones": "Güncellemeleri denetle"});
+Object.assign(languagePacks["id"], {"Inicio": "Beranda", "Perfiles": "Profil", "Gráficos": "Grafis", "Pantalla": "Tampilan", "Rendimiento": "Performa", "Vídeo": "Video", "Controladores": "Driver", "Recuperación": "Pemulihan", "Configuración": "Pengaturan", "Información": "Tentang", "Apariencia": "Tampilan antarmuka", "Tema": "Tema", "Oscuro": "Gelap", "Claro": "Terang", "Idioma de la aplicación": "Bahasa aplikasi", "Buscar actualizaciones": "Periksa pembaruan"});
+Object.assign(languagePacks["vi"], {"Inicio": "Trang chủ", "Perfiles": "Hồ sơ", "Gráficos": "Đồ họa", "Pantalla": "Màn hình", "Rendimiento": "Hiệu năng", "Vídeo": "Video", "Controladores": "Trình điều khiển", "Recuperación": "Khôi phục", "Configuración": "Cài đặt", "Información": "Giới thiệu", "Apariencia": "Giao diện", "Tema": "Chủ đề", "Oscuro": "Tối", "Claro": "Sáng", "Idioma de la aplicación": "Ngôn ngữ ứng dụng", "Buscar actualizaciones": "Kiểm tra cập nhật"});
+
 function systemLanguage(value) { return ['es','en',...Object.keys(languagePacks)].includes(value) ? value : 'en'; }
 let language = systemLanguage('__LOCALE__');
 const originals = new Map();
@@ -522,20 +604,24 @@ function tr(value) {
         const kind = value.includes('media') ? 'video' : 'compute';
         return 'Prepare local ' + kind + ' drivers. System graphics libraries will not be replaced. Continue?';
     }
-    return value.replace('Para gráficos Intel ·', 'For Intel graphics ·').replace('Proyecto independiente', 'Independent project').replace(' · referencia local', ' · local reference').replace(' · aplicación independiente', ' · independent application').replace(' · validación anterior', ' · previously validated').replace(' · presente', ' · present').replace(' · pendiente de validar', ' · validation pending');
+    return value.replace('Edición comunitaria no oficial', 'Unofficial community edition').replace('Para gráficos Intel ·', 'For Intel graphics ·').replace('Proyecto independiente', 'Independent project').replace(' · referencia local', ' · local reference').replace(' · aplicación independiente', ' · independent application').replace(' · validación anterior', ' · previously validated').replace(' · presente', ' · present').replace(' · pendiente de validar', ' · validation pending');
 }
 function translateStatic() {
     document.documentElement.lang = language;
+    document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
     if (originals.size === 0) {
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         while (walker.nextNode()) {
             const node = walker.currentNode;
-            if (node.parentElement.closest('script,style,pre') || !node.textContent.trim()) continue;
+            if (node.parentElement.closest('script,style,pre,.legal-copy,[aria-hidden=true]') || !node.textContent.trim()) continue;
             originals.set(node, node.textContent);
         }
     }
     for (const [node, value] of originals) if (node.isConnected) node.textContent = value.replace(value.trim(), tr(value.trim()));
     document.getElementById('translationNote').classList.toggle('hidden', ['es','en'].includes(language));
+    const esTerms = document.getElementById('termsES');
+    const enTerms = document.getElementById('termsEN');
+    if (esTerms && enTerms) { esTerms.classList.toggle('hidden', language !== 'es'); enTerms.classList.toggle('hidden', language === 'es'); }
 }
 function setLanguage(value) {
     language = value === 'auto' ? systemLanguage('__LOCALE__') : systemLanguage(value);

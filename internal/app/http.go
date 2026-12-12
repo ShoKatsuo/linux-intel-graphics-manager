@@ -37,12 +37,31 @@ func (m *Application) serve(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(m.r)
 		return
 	}
+	if r.Method == "GET" && p == "preferences" && product == "manager" {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(loadPreferences(state))
+		return
+	}
 	if r.Method != "POST" || r.Header.Get("Origin") != "http://"+serverHost || r.Header.Get("Content-Type") != "application/json" {
 		http.Error(w, "Forbidden", 403)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	switch p {
+	case "preferences":
+		if product != "manager" {
+			http.NotFound(w, r)
+			return
+		}
+		var value preferences
+		if json.NewDecoder(r.Body).Decode(&value) != nil || !validPreferences(value) {
+			http.Error(w, "Invalid preferences", 400)
+			return
+		}
+		if savePreferences(state, value) != nil {
+			http.Error(w, "Could not save preferences", 500)
+			return
+		}
 	case "activate":
 		if m.window == nil || m.window.activate() != nil {
 			http.Error(w, "Session already active", 409)
@@ -55,6 +74,15 @@ func (m *Application) serve(w http.ResponseWriter, r *http.Request) {
 		if json.NewDecoder(r.Body).Decode(&a) != nil {
 			http.Error(w, "Bad request", 400)
 			return
+		}
+		if product == "installer" && (a.Action == "plan" || a.Action == "install") {
+			m.mu.Lock()
+			granted := m.r.AdminAuthorized
+			m.mu.Unlock()
+			if !granted {
+				http.Error(w, errAdminRequired.Error(), http.StatusForbidden)
+				return
+			}
 		}
 		if !m.start(a) {
 			http.Error(w, "Busy", 409)

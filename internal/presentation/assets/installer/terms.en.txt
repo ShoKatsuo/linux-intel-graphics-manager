@@ -1,0 +1,20 @@
+1. Nature and scope
+Linux Graphics Assistant is an unofficial community project, not affiliated with, sponsored, certified or endorsed by Intel Corporation or the other projects mentioned. It facilitates detection, download, installation, configuration and diagnostics of third-party graphics components. It is not an Intel graphics driver and does not replace support from your manufacturer or distribution. This is a development preview; compatibility and stability are not guaranteed.
+
+2. Licenses and rights
+Original code is offered under the Apache License, Version 2.0. Its full text governs use, modification and redistribution of that code. Third-party libraries and tools retain their own licenses, copyright notices and conditions. These include Linux/DRM, Mesa, LLVM, Intel Compute Runtime, Intel Graphics Compiler, GmmLib, Intel Media Driver, LibVA, Level Zero, Go, GTK, WebKitGTK and distribution tools. Available inventories and notices accompany the package and downloaded components. Trademarks belong to their owners; compatibility references grant no third-party trademark or patent license. Components subject to additional conditions must be reviewed before redistribution.
+
+3. Voluntary decision and authorization
+You may cancel before changes begin. Confirm that you are authorized to administer the computer. Review the installation plan, sources, components and possible incompatibilities. Authentication is handled by the operating system; the assistant does not receive or store your password. Authorization does not permit changes outside the approved plan. Missing permissions or incompatibilities will block certain operations.
+
+4. Risks and recovery
+Driver updates can cause application incompatibilities, loss of acceleration, graphics errors, interruptions, restarts or loss of desktop access. Save your work and keep independent backups of important data before making changes. Managed backups cover only the specified components; they are not a full system backup and do not guarantee recovery in every case. Do not interrupt an active operation. The newest version is not guaranteed to be compatible with your computer.
+
+5. Warranties and liability
+To the extent permitted by applicable law, original code is provided as is, without express or implied warranties, in accordance with sections 7 and 8 of Apache-2.0. The liability limits in that license apply according to their own terms. Maintainers do not guarantee results, service continuity, package availability or correction of all defects. Faults may arise from the assistant, third-party components or the environment and should be investigated accordingly. Nothing in this notice excludes liability that cannot lawfully be excluded or limits mandatory user rights.
+
+6. Privacy and communications
+This project collects no telemetry. Checks and downloads may connect to distribution repositories and third-party servers subject to their own policies. Diagnostic logs remain local and may contain paths, versions and computer details. Review and remove personal data before voluntarily sharing them. Do not publish passwords, tokens or confidential information.
+
+7. Support and acceptance
+Community support is offered without any commitment to availability or resolution. Report assistant faults to its maintainers and third-party faults to the appropriate project when applicable. Acceptance confirms that you have read this notice and wish to proceed with the installation workflow; it does not waive rights or modify Apache-2.0 or third-party licenses. Cancel if you do not wish to continue.

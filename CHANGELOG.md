@@ -1,4 +1,11 @@
 # Changelog
+
+## 0.5.0-alpha.6
+
+- Require successful system authorization before planning or installing and recheck authorization before changes.
+- Redesign Graphics Software navigation, contextual actions, persistent appearance and language settings.
+- Expand bilingual installation terms and retain third-party license notices.
+- Keep privileged package changes disabled pending audited service.
 ## 0.5.0-alpha.5
 
 - Continue independent component operations after failures and preserve external local installations during clean setup.

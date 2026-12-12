@@ -1,0 +1,20 @@
+1. Naturaleza y alcance
+Linux Graphics Assistant es un proyecto comunitario no oficial, sin afiliación, patrocinio, certificación ni respaldo de Intel Corporation ni de los demás proyectos citados. El asistente facilita la detección, descarga, instalación, configuración y diagnóstico de componentes gráficos de terceros. No es un controlador gráfico de Intel ni sustituye el soporte de su fabricante o distribución. Esta es una versión de desarrollo; su compatibilidad y estabilidad no están garantizadas.
+
+2. Licencias y derechos
+El código propio se ofrece bajo Apache License, Version 2.0. Su texto completo prevalece para el uso, modificación y redistribución de ese código. Las bibliotecas y herramientas de terceros conservan sus respectivas licencias, avisos de autoría y condiciones. Entre ellas se encuentran Linux/DRM, Mesa, LLVM, Intel Compute Runtime, Intel Graphics Compiler, GmmLib, Intel Media Driver, LibVA, Level Zero, Go, GTK, WebKitGTK y herramientas de la distribución. El inventario y los avisos disponibles acompañan al paquete y a los componentes descargados. Las marcas pertenecen a sus titulares; la mención de compatibilidad no concede una licencia de marca o de patentes de terceros. Los componentes sujetos a condiciones adicionales deben revisarse antes de su redistribución.
+
+3. Decisión voluntaria y autorización
+Puedes cancelar antes de iniciar cambios. Confirma que estás autorizado a administrar el equipo. Revisa el plan de instalación, sus orígenes, componentes y posibles incompatibilidades. La autenticación se realiza mediante el sistema operativo; el asistente no almacena ni recibe tu contraseña. La autorización no permite cambios ajenos al plan aprobado. Si faltan permisos o existen incompatibilidades, determinadas operaciones se bloquearán.
+
+4. Riesgos y recuperación
+Actualizar controladores puede causar incompatibilidades con aplicaciones, pérdida de aceleración, errores gráficos, interrupciones, reinicios o pérdida de acceso al escritorio. Guarda tu trabajo y conserva copias independientes de los datos importantes antes de realizar cambios. Los respaldos gestionados cubren únicamente los componentes indicados; no son una copia completa del sistema ni garantizan una restauración en todos los casos. No interrumpas una operación activa. No se garantiza que la versión más reciente sea compatible con tu equipo.
+
+5. Garantías y responsabilidad
+En la medida permitida por la legislación aplicable, el código se proporciona tal cual, sin garantías expresas o implícitas, conforme a las secciones 7 y 8 de Apache-2.0. Los límites de responsabilidad previstos en esa licencia se aplican según sus propios términos. Los mantenedores no garantizan resultados, continuidad del servicio, disponibilidad de paquetes ni corrección de todos los defectos. Los problemas pueden proceder del asistente, de componentes de terceros o del entorno; se investigarán según su origen. Nada de este aviso excluye responsabilidades que legalmente no puedan excluirse, ni limita derechos imperativos del usuario.
+
+6. Privacidad y comunicaciones
+No se recopila telemetría por este proyecto. Las consultas y descargas pueden conectarse con los repositorios de la distribución y servidores de terceros, sujetos a sus propias políticas. Los registros de diagnóstico se conservan localmente y pueden contener rutas, versiones y detalles del equipo. Revisa y elimina datos personales antes de compartirlos voluntariamente. No publiques contraseñas, tokens ni información confidencial.
+
+7. Soporte y aceptación
+El soporte comunitario se ofrece sin compromiso de disponibilidad o de resolución. Comunica los errores del asistente a sus mantenedores y los errores de terceros al proyecto correspondiente cuando proceda. La aceptación confirma que has leído el aviso y deseas continuar con el flujo de instalación; no constituye una renuncia de derechos ni modifica la licencia Apache-2.0 o las licencias de terceros. Si no deseas continuar, cancela la operación.

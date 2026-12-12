@@ -23,10 +23,19 @@ func Page(product, version string) string {
 		return string(b)
 	}
 	script := read("app.js")
-	if product == "installer" {
-		script = strings.ReplaceAll(read("i18n.js"), "__LOCALE__", SystemLanguage(os.Getenv)) + "\n" + script
+	locale, err := assets.ReadFile("assets/shared/i18n.js")
+	if err != nil {
+		panic(err)
 	}
-	return strings.NewReplacer("__STYLE__", read("style.css"), "__SCRIPT__", script, "__VERSION__", html.EscapeString(version)).Replace(read("index.html"))
+	selector, err := assets.ReadFile("assets/shared/languages.html")
+	if err != nil {
+		panic(err)
+	}
+	script = strings.ReplaceAll(string(locale), "__LOCALE__", SystemLanguage(os.Getenv)) + "\n" + script
+	if product == "installer" {
+		return strings.NewReplacer("__STYLE__", read("style.css"), "__SCRIPT__", script, "__VERSION__", html.EscapeString(version), "__LANGUAGE_SELECTOR__", string(selector), "__TERMS_ES__", html.EscapeString(read("terms.es.txt")), "__TERMS_EN__", html.EscapeString(read("terms.en.txt"))).Replace(read("index.html"))
+	}
+	return strings.NewReplacer("__STYLE__", read("style.css"), "__SCRIPT__", script, "__VERSION__", html.EscapeString(version), "__LANGUAGE_SELECTOR__", string(selector)).Replace(read("index.html"))
 }
 
 // SystemLanguage selects a supported UI language without changing the command locale.
