@@ -1,0 +1,85 @@
+package app
+
+import (
+	"encoding/json"
+	"graphicsmanager.local/community/internal/presentation"
+	"io"
+	"net/http"
+	"strings"
+)
+
+func (m *Application) serve(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Frame-Options", "DENY")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+	prefix := "/" + m.token + "/"
+	if !strings.HasPrefix(r.URL.Path, prefix) || r.Host != serverHost {
+		http.NotFound(w, r)
+		return
+	}
+	p := strings.TrimPrefix(r.URL.Path, prefix)
+	m.touch()
+	if r.Method == "GET" && p == "" {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if product == "installer" {
+			io.WriteString(w, presentation.Page("installer", version))
+		} else {
+			io.WriteString(w, presentation.Page("manager", version))
+		}
+		return
+	}
+	if r.Method == "GET" && p == "status" {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(m.r)
+		return
+	}
+	if r.Method != "POST" || r.Header.Get("Origin") != "http://"+serverHost || r.Header.Get("Content-Type") != "application/json" {
+		http.Error(w, "Forbidden", 403)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	switch p {
+	case "action":
+		var a Request
+		if json.NewDecoder(r.Body).Decode(&a) != nil {
+			http.Error(w, "Bad request", 400)
+			return
+		}
+		if !m.start(a) {
+			http.Error(w, "Busy", 409)
+			return
+		}
+	case "answer":
+		var a struct{ Yes bool }
+		if json.NewDecoder(r.Body).Decode(&a) != nil {
+			http.Error(w, "Bad request", 400)
+			return
+		}
+		m.mu.Lock()
+		pending := m.r.Prompt != ""
+		m.mu.Unlock()
+		if !pending {
+			http.Error(w, "No prompt", 409)
+			return
+		}
+		select {
+		case m.answer <- a.Yes:
+		default:
+			http.Error(w, "No pending confirmation", 409)
+			return
+		}
+	case "quit":
+		if !m.requestCloseIfIdle() {
+			http.Error(w, "Busy", 409)
+			return
+		}
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	w.Write([]byte("ok"))
+}

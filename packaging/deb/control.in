@@ -1,0 +1,13 @@
+Package: intel-graphics-assistant
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: Graphics Manager Community (private development)
+Depends: apt, dpkg
+Recommends: xdg-utils
+Description: Community assistant for Intel graphics (development preview)
+ Installs a graphical diagnostic and update planning assistant. The manager
+ is installed separately from the assistant in the user's session.
+ System-level driver mutations are disabled pending an audited helper.
+ Independent project; not affiliated with Intel.

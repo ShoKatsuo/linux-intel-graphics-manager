@@ -1,0 +1,11 @@
+9 upgraded, 1 newly installed, 0 to remove and 16 not upgraded.
+Inst mesa-va-drivers [24.3.0-1deepin9] (26.1.6-1deepin2 Deepin:ci.deepin.com [amd64]) []
+Inst mesa-vdpau-drivers [24.3.0-1deepin9] (26.1.6-1deepin2 Deepin:ci.deepin.com [amd64]) []
+Inst libvulkan1 [1.3.296.0-1] (1.4.309.0-1 Deepin:ci.deepin.com [amd64]) []
+Inst libgl1-mesa-dri [24.3.0-1deepin9] (26.1.6-1deepin2 Deepin:ci.deepin.com [amd64]) []
+Inst libglx-mesa0 [24.3.0-1deepin9] (26.1.6-1deepin2 Deepin:ci.deepin.com [amd64]) []
+Inst libllvm21 (1:21.1.8-2 Deepin:community-packages.deepin.com [amd64]) []
+Inst libegl-mesa0 [24.3.0-1deepin9] (26.1.6-1deepin2 Deepin:ci.deepin.com [amd64]) []
+Inst libgbm1 [24.3.0-1deepin9] (26.1.6-1deepin2 Deepin:ci.deepin.com [amd64]) []
+Inst mesa-libgallium [24.3.0-1deepin9] (26.1.6-1deepin2 Deepin:ci.deepin.com [amd64])
+Inst mesa-vulkan-drivers [24.3.0-1deepin9] (26.1.6-1deepin2 Deepin:ci.deepin.com [amd64])

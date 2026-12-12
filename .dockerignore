@@ -1,0 +1,9 @@
+.git
+.env
+**/.env
+dist
+reports
+.scannerwork
+cmd/installer/payload/manager
+*.deb
+*.zip

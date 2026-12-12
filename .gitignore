@@ -1,0 +1,8 @@
+/dist/
+/reports/
+/.scannerwork/
+/cmd/installer/payload/manager
+/.env
+**/.env
+*.deb
+*.log

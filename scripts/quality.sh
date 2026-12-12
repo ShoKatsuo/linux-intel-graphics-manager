@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+OUT=${1:-reports}
+mkdir -p "$OUT"
+OUT=$(cd "$OUT" && pwd)
+UNFORMATTED=$(gofmt -l cmd internal)
+if [ -n "$UNFORMATTED" ]; then
+    printf 'Archivos sin formato gofmt:\n%s\n' "$UNFORMATTED" >&2
+    exit 1
+fi
+go vet ./...
+if ! go test -count=1 -json -covermode=atomic -coverpkg=./internal/... -coverprofile="$OUT/coverage.out" ./... > "$OUT/tests.json"; then
+    cat "$OUT/tests.json" >&2
+    exit 1
+fi
+go tool cover -func="$OUT/coverage.out" > "$OUT/coverage-summary.txt"
+CGO_ENABLED=1 go test -race -count=1 ./... > "$OUT/race.txt" 2>&1 || { cat "$OUT/race.txt" >&2; exit 1; }
+go version > "$OUT/toolchain.txt"
+tail -1 "$OUT/coverage-summary.txt"
+cat "$OUT/race.txt"
