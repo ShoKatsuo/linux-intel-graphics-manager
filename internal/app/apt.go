@@ -218,16 +218,37 @@ func (m *Application) mesa(r Request) error {
 				p := "Se conserva Mesa " + old + " (versión instalada igual o superior a la referencia validada). HWE opcional para consultar novedades; no se reduce la versión."
 				m.mu.Lock()
 				m.r.Plan = p
+				m.r.GraphicsTarget = old + " · se conserva"
 				m.mu.Unlock()
 				m.log(p)
 				return nil
 			}
-			return errors.New("Los índices estándar no ofrecen la referencia Mesa validada para B580. Puedes consultar HWE de Deepin o conservar los controladores actuales. No se modifica el sistema.")
+			m.mu.Lock()
+			m.r.AlternativeHWE = true
+			m.mu.Unlock()
+			return errors.New("La fuente principal no ofrece una versión de gráficos validada para tu equipo. Puedes buscar una alternativa de Deepin o conservar el controlador actual.")
 		}
 	}
 	targets, e := a.targets(r.Choice, db)
 	if e != nil {
+		if errors.Is(e, aptplan.ErrMultiarch) {
+			m.previewGraphicsRemoval(a, db)
+			if r.Choice != "hwe" {
+				m.mu.Lock()
+				m.r.AlternativeHWE = true
+				m.mu.Unlock()
+			}
+			return errors.New("La actualización gráfica no tiene una versión común para las bibliotecas de 32 y 64 bits. Conserva la instalación actual o revisa las alternativas.")
+		}
 		return e
+	}
+	for _, spec := range targets {
+		if value, ok := strings.CutPrefix(spec, "libgl1-mesa-dri:amd64="); ok {
+			m.mu.Lock()
+			m.r.GraphicsTarget = value
+			m.mu.Unlock()
+			break
+		}
 	}
 	opts := []string{"--no-remove", "--no-install-recommends"}
 	if r.Mode == "clean" {
@@ -268,4 +289,45 @@ func (m *Application) deps(pkgs []string) error {
 		return nil
 	}
 	return errSystemChangesDisabled
+}
+
+func (m *Application) previewGraphicsRemoval(a *APT, db map[string]string) {
+	packages := append(append([]string{}, catalog.MesaPackages...), "libvulkan1")
+	targets := aptplan.Graphics32Targets(packages, db)
+	if len(targets) == 0 {
+		return
+	}
+	args := append([]string{"-c", a.Conf, "-s", "remove"}, targets...)
+	output, err := capture("", nil, "apt-get", args...)
+	m.log(output)
+	if err != nil {
+		m.mu.Lock()
+		m.r.RemovalNote = "No fue posible obtener una simulación segura de retirada."
+		m.mu.Unlock()
+		return
+	}
+	removals, err := aptplan.RemovalPreview(output, db)
+	if err != nil {
+		m.mu.Lock()
+		m.r.RemovalNote = err.Error()
+		m.mu.Unlock()
+		return
+	}
+	for i := range removals {
+		p := removals[i].Package
+		description, e := capture("", nil, "dpkg-query", "-W", "-f=${binary:Summary}", p)
+		if e == nil {
+			removals[i].Description = strings.TrimSpace(description)
+		}
+		if strings.Contains(p, "steam") {
+			removals[i].Description = "Steam — " + removals[i].Description
+		}
+		if strings.HasPrefix(p, "wine") {
+			removals[i].Description = "Wine — " + removals[i].Description
+		}
+	}
+	m.mu.Lock()
+	m.r.RemovalPreview = removals
+	m.r.RemovalNote = "Simulación de una posible retirada de bibliotecas gráficas de 32 bits. No demuestra que la actualización posterior sea viable. No se eliminará nada desde esta versión."
+	m.mu.Unlock()
 }

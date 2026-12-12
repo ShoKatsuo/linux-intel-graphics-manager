@@ -44,7 +44,7 @@ func installManager() error {
 		return e
 	}
 	esc := strings.NewReplacer("\\", "\\\\", "\"", "\\\"", "`", "\\`", "$", "\\$", "%", "%%").Replace(dst)
-	content := "[Desktop Entry]\nType=Application\nName=Intel Graphics Manager (Comunidad)\nComment=Administración gráfica independiente\nExec=\"" + esc + "\"\nIcon=preferences-system\nTerminal=false\nCategories=Settings;System;\n"
+	content := "[Desktop Entry]\nType=Application\nName=Graphics Manager\nComment=Administración gráfica independiente\nExec=\"" + esc + "\"\nIcon=intel-graphics-assistant-community\nStartupWMClass=intel-graphics-manager\nStartupNotify=true\nTerminal=false\nCategories=Settings;System;\n"
 	return os.WriteFile(d+"/intel-graphics-manager-community.desktop", []byte(content), 0644)
 }
 func (m *Application) launch(r Request) error {

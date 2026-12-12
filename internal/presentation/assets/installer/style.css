@@ -251,3 +251,13 @@ dialog::backdrop {
     font-size: 18px;
   }
 }
+/* Keep navigation visible even when the content exceeds the window height. */
+body { display:grid; grid-template-rows:auto minmax(0,1fr) auto; height:100vh; height:100dvh; min-height:0; overflow:hidden; }
+main { min-height:0; width:100%; margin:0 auto; overflow:hidden; }
+article { overflow-y:auto; min-height:0; }
+aside { overflow-y:auto; }
+footer { background:#0d1322; }
+.alternatives { justify-content:flex-start; flex-wrap:wrap; }
+#removalList { font-size:13px; overflow-wrap:anywhere; }
+#removalList div { padding:6px 0; border-bottom:1px solid var(--line); }
+@media(max-width:680px) { main {grid-template-rows:auto minmax(0,1fr);} }

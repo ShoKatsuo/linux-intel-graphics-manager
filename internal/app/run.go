@@ -57,12 +57,30 @@ func Run(role string, payload []byte) {
 	}
 	path := filepath.Join(state, product+".session.json")
 	lock, e := takeLock(filepath.Join(state, product+".lock"))
-	if e != nil {
-		if errors.Is(e, syscall.EWOULDBLOCK) && !testMode {
-			if e = reactivate(path); e == nil {
+	if e != nil && errors.Is(e, syscall.EWOULDBLOCK) && !testMode {
+		if activationErr := reactivate(path); activationErr == nil {
+			return
+		} else {
+			for i := 0; i < 12; i++ {
+				time.Sleep(250 * time.Millisecond)
+				lock, e = takeLock(filepath.Join(state, product+".lock"))
+				if e == nil {
+					break
+				}
+				if !errors.Is(e, syscall.EWOULDBLOCK) {
+					break
+				}
+			}
+			if e != nil {
+				if has("notify-send") {
+					_, _ = capture("", nil, "notify-send", "Graphics "+product, activationErr.Error())
+				}
+				fmt.Fprintln(os.Stderr, activationErr)
 				return
 			}
 		}
+	}
+	if e != nil {
 		fmt.Fprintln(os.Stderr, "No se pudo abrir la sesión:", e)
 		os.Exit(1)
 	}
@@ -78,9 +96,8 @@ func Run(role string, payload []byte) {
 		panic(e)
 	}
 	serverHost = ln.Addr().String()
-	m := &Application{token: hex.EncodeToString(b), answer: make(chan bool, 1), quit: make(chan struct{}), lastSeen: time.Now(), r: Report{Mode: mode, Status: "Preparando análisis", Packages: map[string]string{}, GPUs: []GPU{}, Warnings: []string{}}}
+	m := &Application{token: hex.EncodeToString(b), answer: make(chan bool, 1), quit: make(chan struct{}), r: Report{Mode: mode, Status: "Preparando análisis", Packages: map[string]string{}, GPUs: []GPU{}, Warnings: []string{}}}
 	srv := &http.Server{Handler: http.HandlerFunc(m.serve), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
-	go srv.Serve(ln)
 	url := "http://" + serverHost + "/" + m.token + "/"
 	info := sessionInfo{URL: url, PID: os.Getpid()}
 	if !testMode {
@@ -90,42 +107,32 @@ func Run(role string, payload []byte) {
 			return
 		}
 	}
+	if !testMode {
+		m.window = &windowController{info: info, app: m}
+	}
+	go srv.Serve(ln)
+	defer m.closeServer(srv)
+	if testMode {
+		fmt.Println(url)
+	} else {
+		if err := m.window.activate(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			_ = os.RemoveAll(info.Profile)
+			return
+		}
+		defer func() {
+			if m.window.shutdown() {
+				_ = os.RemoveAll(info.Profile)
+			}
+		}()
+	}
 	if e = saveSession(path, info); e != nil {
 		fmt.Fprintln(os.Stderr, e)
 		return
 	}
-	if testMode {
-		fmt.Println(url)
-	} else {
-		c, err := openWindow(info)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.RemoveAll(info.Profile)
-			return
-		}
-		done := make(chan struct{})
-		go func() { _ = c.Wait(); close(done) }()
-		defer func() {
-			// Only the browser instance we launched with a dedicated profile.
-			if strings.Contains(strings.Join(c.Args, " "), "--user-data-dir="+info.Profile) {
-				select {
-				case <-done:
-				default:
-					_ = c.Process.Signal(syscall.SIGTERM)
-					select {
-					case <-done:
-					case <-time.After(4 * time.Second):
-						return
-					}
-				}
-				_ = os.RemoveAll(info.Profile)
-			} else {
-				_ = os.RemoveAll(info.Profile)
-			}
-		}()
+	if !testMode {
 		go m.watchSession()
 	}
 	m.start(Request{Action: "scan"})
 	<-m.quit
-	m.closeServer(srv)
 }

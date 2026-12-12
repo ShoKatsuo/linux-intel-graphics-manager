@@ -3,24 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Intel Graphics Installer · Comunidad</title>
+<title>Graphics Installer</title>
 <style>__STYLE__</style>
 </head>
 <body>
-<header><b>Intel Graphics <span style="color:var(--cyan)">Installer</span></b><small>__VERSION__ · Edición comunitaria no oficial</small>
+<header><b>Graphics <span style="color:var(--cyan)">Installer</span></b><small>Para gráficos Intel · __VERSION__</small>
 </header>
 <main>
 <aside><div id="n0">01 · Preinstalación</div><div id="n1">02 · Configuración</div><div id="n2">03 · Instalación</div><div id="n3">04 · Finalización</div>
 </aside>
 <article>
-<section id="p0"><h1>Comprobando tu equipo</h1><p>El análisis identifica el sistema, las GPU y posibles conflictos antes de modificar controladores.</p><div class="panel"><h2 id="distro">Detectando distribución…</h2><div id="family" class="muted"></div><div id="gpus"></div><div id="compat"></div></div><div class="panel"><h2>Compatibilidad</h2><div id="warnings"></div><p>Steam, Wine y datos personales se conservan. No se eliminan paquetes automáticamente.</p></div>
-<details><summary>Versiones detectadas</summary><pre id="inventory"></pre>
+<section id="p0"><h1 id="scanTitle">Comprobando tu equipo</h1><p>El análisis identifica el sistema, las GPU y posibles conflictos antes de modificar controladores.</p><div class="panel"><h2 id="distro">Detectando distribución…</h2><div id="family" class="muted"></div><div id="gpus"></div><div id="compat"></div></div><div class="panel"><h2>Compatibilidad</h2><div id="warnings"></div><p id="scanHint">La compatibilidad de la actualización se comprobará automáticamente en el siguiente paso.</p></div>
+<details><summary>Detalles del equipo</summary><pre id="inventory"></pre>
 </details>
 </section>
-<section id="p1" class="hidden"><h1>Configurar la instalación</h1><p>Selecciona los componentes. El catálogo gráfico prioriza los repositorios estándar. Esta compilación permite analizar cambios APT pero no aplicarlos; los controladores locales no requieren root si sus dependencias ya están presentes.</p><div class="panel">
+<section id="p1" class="hidden"><h1>Configurar la instalación</h1><p>Selecciona lo que quieres instalar. Comprobaremos automáticamente si los cambios son compatibles.</p><div class="panel">
 <table>
 <thead>
-<tr><th>Componente</th><th>Instalado</th><th>Origen / versión objetivo</th>
+<tr><th>Componente</th><th>Instalado</th><th>Versión disponible / referencia</th>
 </tr>
 </thead>
 <tbody>
@@ -33,23 +33,23 @@
 <tr><td><label><input id="manager" type="checkbox" checked>Graphics Manager</label></td><td id="oldmanager"></td><td>__VERSION__ · aplicación independiente</td>
 </tr>
 </tbody>
-</table><label><input id="clean" type="checkbox"><span>Realizar instalación limpia<small>Reinstala los componentes seleccionados con respaldo. No desinstala el escritorio ni Steam.</small></span></label></div>
-<details><summary>Opciones avanzadas</summary><label>Fuente gráfica <select id="choice"><option value="official">Repositorios estándar Deepin</option><option value="hwe">Consultar HWE Deepin (pruebas)</option></select></label><p>HWE se consulta temporalmente, sin agregar una fuente permanente. Las versiones congeladas con archivo firmado quedan para otra versión.</p>
-</details><div class="panel"><h2>Revisión previa</h2><div id="notice" class="muted">Pulsa Analizar selección antes de instalar.</div>
-<details><summary>Plan APT</summary><pre id="plan"></pre>
+</table><label><input id="clean" type="checkbox"><span>Realizar instalación limpia<small>Reinstala los componentes seleccionados. Conserva una copia de los controladores locales antes de sustituirlos. Los controladores del sistema requieren un procedimiento de recuperación distinto.</small></span></label></div>
+<details><summary>Opciones avanzadas</summary><label>Origen de los controladores gráficos <select id="choice"><option value="official">Usar las fuentes habituales de mi sistema</option><option value="hwe">Buscar gráficos más recientes de Deepin (pruebas)</option></select></label><p>La alternativa de Deepin puede ofrecer controladores más nuevos, pero está en pruebas. Solo se consulta si la eliges; no modifica la configuración del sistema.</p>
+</details><div class="panel"><h2>Comprobación de compatibilidad</h2><div id="notice" role="status" aria-live="polite" class="muted">Comprobando la selección…</div><div id="alternatives" class="hidden"><p>Alternativas para continuar:</p><div class="actions alternatives"><button id="tryHWE" class="hidden">Buscar gráficos más recientes</button><button id="keepMesa" class="hidden">Conservar mis gráficos y continuar</button></div><details id="removal" class="hidden"><summary>Consultar qué se tendría que retirar</summary><p id="removalNote"></p><div id="removalList"></div></details></div>
+<details><summary>Detalles técnicos de los cambios</summary><pre id="plan"></pre>
 </details></div>
 </section>
 <section id="p2" class="hidden"><h1>Instalando componentes</h1><p id="installstatus">Preparando…</p><div id="progress" class="progress busy"></div><div id="runningresults"></div><p>No cierres el programa durante una operación. Las confirmaciones se solicitan antes de los cambios.</p>
 <details id="logdetails"><summary>Mostrar detalles</summary><pre id="log"></pre>
 </details>
 </section>
-<section id="p3" class="hidden"><h1 id="finishTitle">Instalación finalizada</h1><p id="finishText"></p><div id="results" class="panel"></div><p>Si cambiaste Mesa, guarda tu trabajo antes de reiniciar. Puedes finalizar sin reiniciar.</p>
+<section id="p3" class="hidden"><h1 id="finishTitle">Instalación finalizada</h1><p id="finishText"></p><div id="results" class="panel"></div><p>Puedes finalizar sin reiniciar. Si decides reiniciar, guarda tu trabajo primero.</p>
 <details><summary>Detalles de la operación</summary><pre id="finalLog"></pre>
 </details>
 </section>
 </article>
 </main>
-<footer><button id="quit" class="left">Cancelar</button><button id="back" class="hidden">Atrás</button><button id="analyze" class="hidden">Analizar selección</button><button id="next" class="primary" disabled>Continuar</button><button id="reboot" class="hidden">Reiniciar ahora</button>
+<footer><button id="quit" class="left">Cancelar</button><button id="back" class="hidden">Atrás</button><button id="analyze" class="hidden">Repetir análisis</button><button id="next" class="primary" disabled>Continuar</button><button id="reboot" class="hidden">Reiniciar ahora</button>
 </footer>
 <dialog id="dlg"><h2>Confirmar operación</h2><pre id="prompt"></pre><div class="actions"><button id="no">Cancelar</button><button id="yes" class="primary">Continuar</button></div>
 </dialog>

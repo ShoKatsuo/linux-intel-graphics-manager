@@ -26,41 +26,46 @@ func Select(packages []string, installed map[string]string, versions Versions, n
 	}
 	candidates := slices.Clone(lookup(packages[0] + ":amd64"))
 	sort.SliceStable(candidates, func(i, j int) bool { return newer(candidates[i], candidates[j]) })
-	multiarch := false
-	for _, p := range packages {
-		if installed[p+":i386"] != "" {
-			multiarch = true
-		}
-	}
+	blockedBy32 := false
 	for _, candidate := range candidates {
 		if exact != "" && candidate != exact || minimum != "" && newer(minimum, candidate) {
+			continue
+		}
+		compatible := func(key string) bool {
+			old := installed[key]
+			return slices.Contains(lookup(key), candidate) && (old == "" || !newer(old, candidate))
+		}
+		nativeOK := true
+		for _, p := range packages {
+			if !compatible(p + ":amd64") {
+				nativeOK = false
+				break
+			}
+		}
+		if !nativeOK {
 			continue
 		}
 		targets := []string{}
 		valid := true
 		for _, p := range packages {
-			for _, arch := range []string{"amd64", "i386"} {
-				key := p + ":" + arch
-				old := installed[key]
-				if arch == "i386" && old == "" {
-					continue
-				}
-				if !slices.Contains(lookup(key), candidate) || old != "" && newer(old, candidate) {
-					valid = false
-					break
-				}
-				targets = append(targets, key+"="+candidate)
+			targets = append(targets, p+":amd64="+candidate)
+			key := p + ":i386"
+			if installed[key] == "" {
+				continue
 			}
-			if !valid {
+			if !compatible(key) {
+				valid = false
+				blockedBy32 = true
 				break
 			}
+			targets = append(targets, key+"="+candidate)
 		}
 		if valid {
 			return targets, nil
 		}
 	}
-	if multiarch {
-		return nil, fmt.Errorf("conflicto multiarch: no hay versión común compatible; se conservan Steam, Wine e i386")
+	if blockedBy32 {
+		return nil, ErrMultiarch
 	}
 	return nil, fmt.Errorf("no hay versión completa compatible sin reducir versiones instaladas")
 }

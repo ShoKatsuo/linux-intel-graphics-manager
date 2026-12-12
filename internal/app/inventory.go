@@ -90,39 +90,25 @@ func (m *Application) scan() {
 	db := installed()
 	gs := gpus()
 	w := []string{}
+	detected := []string{}
 	for p := range db {
 		n := strings.Split(p, ":")[0]
 		if strings.Contains(n, "steam") || strings.HasPrefix(n, "wine") || strings.Contains(n, "lutris") || strings.Contains(n, "bottles") {
-			w = append(w, "Aplicación detectada: "+p)
+			detected = append(detected, p)
 		}
-		if strings.HasSuffix(p, ":i386") && graphAllowed(n) {
-			w = append(w, "Biblioteca gráfica de 32 bits: "+p)
-		}
-	}
-	for _, p := range []string{".steam", ".local/share/Steam", ".var/app/com.valvesoftware.Steam"} {
-		if exists(filepath.Join(home, p)) {
-			w = append(w, "Datos de Steam: "+p+" (se conservan)")
+		if strings.HasSuffix(p, ":i386") && (in(catalog.MesaPackages, n) || n == "libvulkan1") {
+			detected = append(detected, p)
 		}
 	}
-	for _, t := range []string{"flatpak", "ll-cli"} {
-		if has(t) {
-			args := []string{"list"}
-			if t == "flatpak" {
-				args = append(args, "--app")
-			}
-			o, e := capture("", nil, t, args...)
-			if e != nil {
-				w = append(w, "No se pudo consultar "+t)
-				continue
-			}
-			for _, l := range strings.Split(o, "\n") {
-				if regexp.MustCompile(`(?i)steam|wine|lutris|bottles`).MatchString(l) {
-					w = append(w, t+": "+l)
-				}
-			}
+	sort.Strings(detected)
+	for _, g := range gs {
+		if !g.Access {
+			w = append(w, "No se puede acceder a "+g.Name+"; comprueba los permisos del dispositivo gráfico.")
 		}
 	}
-	sort.Strings(w)
+	if len(gs) == 0 {
+		w = append(w, "No se detectaron dispositivos gráficos Intel accesibles.")
+	}
 	candidate := "No disponible"
 	if has("apt-cache") {
 		if o, e := capture("", nil, "apt-cache", "policy", "libgl1-mesa-dri:amd64"); e == nil {
@@ -134,7 +120,7 @@ func (m *Application) scan() {
 			}
 		}
 	}
-	p := map[string]string{"Sistema": read("/etc/os-release"), "Mesa": db["libgl1-mesa-dri:amd64"], "Mesa candidato APT": candidate, "Vulkan Loader": db["libvulkan1:amd64"], "LibVA sistema": db["libva2:amd64"], "Media sistema": db["intel-media-va-driver-non-free:amd64"], "Compute local": "No detectado", "Media local": "No detectado"}
+	p := map[string]string{"Sistema": read("/etc/os-release"), "Mesa": db["libgl1-mesa-dri:amd64"], "Mesa candidato APT": candidate, "Vulkan Loader": db["libvulkan1:amd64"], "LibVA sistema": db["libva2:amd64"], "Media sistema": db["intel-media-va-driver-non-free:amd64"], "Compute local": "No detectado", "Media local": "No detectado", "Aplicaciones y bibliotecas detectadas (sin implicar conflicto)": strings.Join(detected, ", ")}
 	if has("apt-cache") {
 		for _, pkg := range []string{"intel-media-va-driver-non-free", "intel-media-va-driver", "intel-opencl-icd", "libze-intel-gpu1"} {
 			o, e := capture("", nil, "apt-cache", "policy", pkg)

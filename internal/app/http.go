@@ -20,8 +20,8 @@ func (m *Application) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := strings.TrimPrefix(r.URL.Path, prefix)
-	m.touch()
 	if r.Method == "GET" && p == "" {
+		m.windowOpened()
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if product == "installer" {
 			io.WriteString(w, presentation.Page("installer", version))
@@ -43,6 +43,13 @@ func (m *Application) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	switch p {
+	case "activate":
+		if m.window == nil || m.window.activate() != nil {
+			http.Error(w, "Session already active", 409)
+			return
+		}
+	case "window-closed":
+		m.markWindowClosed()
 	case "action":
 		var a Request
 		if json.NewDecoder(r.Body).Decode(&a) != nil {

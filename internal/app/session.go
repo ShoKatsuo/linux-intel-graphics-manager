@@ -91,41 +91,16 @@ func saveSession(path string, s sessionInfo) error {
 	}
 	return os.Rename(f.Name(), path)
 }
-func openWindow(s sessionInfo) (*exec.Cmd, error) {
-	if s.Profile != "" {
-		for _, name := range []string{"google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "microsoft-edge"} {
-			if !has(name) {
-				continue
-			}
-			c := exec.Command(name, "--app="+s.URL, "--user-data-dir="+s.Profile, "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--window-size=1000,720")
-			if e := c.Start(); e == nil {
-				return c, nil
-			}
-		}
-	}
-	if has("xdg-open") {
-		c := exec.Command("xdg-open", s.URL)
-		if e := c.Start(); e == nil {
-			return c, nil
-		}
-	}
-	return nil, errors.New("No hay un navegador compatible ni xdg-open. Instala o abre un navegador de escritorio.")
-}
 func reactivate(path string) error {
-	// A second launch can arrive before the first publishes its endpoint.
 	for i := 0; i < 8; i++ {
-		s, e := getSession(path)
-		if e == nil {
-			c, e := openWindow(s)
-			if e != nil {
-				return e
+		if s, err := getSession(path); err == nil {
+			if err = requestActivation(s); err == nil {
+				return nil
 			}
-			go c.Wait()
-			return nil
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
-	return errors.New("Hay una instancia activa pero aún no responde. Reintenta; no se interrumpirá una instalación en curso.")
+	return errors.New("Hay una sesión activa que aún no responde. No se abrirá otra ventana.")
 }
 func (m *Application) requestCloseIfIdle() bool {
 	m.mu.Lock()
@@ -137,19 +112,34 @@ func (m *Application) requestCloseIfIdle() bool {
 	m.once.Do(func() { close(m.quit) })
 	return true
 }
-func (m *Application) touch() { m.mu.Lock(); m.lastSeen = time.Now(); m.mu.Unlock() }
+func (m *Application) windowOpened() {
+	m.mu.Lock()
+	m.windowClosedAt = time.Time{}
+	m.mu.Unlock()
+}
+func (m *Application) markWindowClosed() { m.mu.Lock(); m.windowClosedAt = time.Now(); m.mu.Unlock() }
+func (m *Application) closeExpired(now time.Time) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.r.Busy || m.closing {
+		return false
+	}
+	if !m.windowClosedAt.IsZero() && now.Sub(m.windowClosedAt) >= 2*time.Second {
+		m.closing = true
+		m.once.Do(func() { close(m.quit) })
+		return true
+	}
+	return false
+}
 func (m *Application) watchSession() {
-	t := time.NewTicker(5 * time.Second)
+	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	for {
 		select {
 		case <-m.quit:
 			return
-		case <-t.C:
-			m.mu.Lock()
-			expired := time.Since(m.lastSeen) > 60*time.Second
-			m.mu.Unlock()
-			if expired && m.requestCloseIfIdle() {
+		case now := <-t.C:
+			if m.closeExpired(now) {
 				return
 			}
 		}

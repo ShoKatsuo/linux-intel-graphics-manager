@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"graphicsmanager.local/community/internal/aptplan"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,7 +12,7 @@ import (
 	"time"
 )
 
-var errSystemChangesDisabled = errors.New("Esta versión de desarrollo permite analizar APT, pero bloquea cambios privilegiados hasta disponer de un servicio de instalación auditado. Puedes conservar los controladores e instalar Graphics Manager.")
+var errSystemChangesDisabled = errors.New("Esta versión permite comprobar cambios en el sistema, pero aún no aplicarlos. Puedes conservar los controladores actuales e instalar Graphics Manager.")
 
 type Request struct {
 	Action, Choice, Mode, Profile, App, GPU string
@@ -26,19 +27,24 @@ type Report struct {
 	Supported, Installed              bool
 	SystemChangesRequired             bool
 	Plan                              string
+	GraphicsTarget                    string
+	AlternativeHWE                    bool
+	RemovalPreview                    []aptplan.Removal
+	RemovalNote                       string
 	Distro, Family, LastAction, Error string
 	Results                           map[string]string
 }
 type Application struct {
-	mu       sync.Mutex
-	r        Report
-	answer   chan bool
-	token    string
-	quit     chan struct{}
-	once     sync.Once
-	logpath  string
-	lastSeen time.Time
-	closing  bool
+	mu             sync.Mutex
+	r              Report
+	answer         chan bool
+	token          string
+	quit           chan struct{}
+	once           sync.Once
+	logpath        string
+	closing        bool
+	windowClosedAt time.Time
+	window         *windowController
 }
 
 func (m *Application) log(s string) {
@@ -308,7 +314,11 @@ func (m *Application) start(r Request) bool {
 	m.r.Status = "Trabajando…"
 	m.r.Log = ""
 	m.r.Plan = ""
+	m.r.GraphicsTarget = ""
 	m.r.SystemChangesRequired = false
+	m.r.AlternativeHWE = false
+	m.r.RemovalPreview = nil
+	m.r.RemovalNote = ""
 	m.logpath = filepath.Join(state, "logs", stamp()+".log")
 	m.mu.Unlock()
 	go func() {

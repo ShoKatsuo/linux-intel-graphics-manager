@@ -30,7 +30,7 @@ function update(r) { busy = r.Busy; $('status').textContent = r.Status; $('progr
     cards.append(d);
 } let w = $('warnings'); w.replaceChildren(); for (let s of r.Warnings || [])
     w.append(tn('p', s, 'warning')); if (!w.children.length)
-    w.textContent = 'Sin aplicaciones o bibliotecas gráficas detectadas en la consulta local.'; let gs = r.GPUs || [], key = gs.map(x => x.PCI).join('|'); if (key !== gpuKey) {
+    w.textContent = 'No se detectaron problemas de acceso a las GPU.'; let gs = r.GPUs || [], key = gs.map(x => x.PCI).join('|'); if (key !== gpuKey) {
     gpuKey = key;
     let select = $('gpu');
     select.replaceChildren(new Option('Automática', 'auto'));
@@ -51,7 +51,7 @@ else if (!r.Prompt) {
 } }
 async function refresh() { if (ended)
     return; try {
-    let r = await fetch('status');
+    let r = await fetch('status?window=1');
     if (r.ok)
         update(await r.json());
 }
@@ -81,3 +81,7 @@ catch (e) {
 } };
 refresh();
 setInterval(refresh, 900);
+
+window.addEventListener('pagehide', event => {
+    if (!ended && !event.persisted) fetch('window-closed', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}', keepalive:true}).catch(() => {});
+});

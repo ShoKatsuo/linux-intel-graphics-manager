@@ -5,7 +5,7 @@ Priority: optional
 Architecture: amd64
 Maintainer: Graphics Manager Community (private development)
 Depends: apt, dpkg
-Recommends: xdg-utils
+Recommends: xdg-utils, wmctrl, xdotool, libnotify-bin
 Description: Community assistant for Intel graphics (development preview)
  Installs a graphical diagnostic and update planning assistant. The manager
  is installed separately from the assistant in the user's session.
