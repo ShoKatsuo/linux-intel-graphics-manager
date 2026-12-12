@@ -272,3 +272,18 @@ dialog pre {
     font-size: 26px;
   }
 }
+
+/* Original desktop layout, inspired by familiar graphics control panels. */
+:root { --bg:#101116; --nav:#191b22; --card:#20232c; --line:#343945; --blue:#42c7ef; --text:#f1f3f8; --muted:#aab1c0; }
+header {padding:18px 24px;gap:16px;}
+.brand {display:grid;gap:4px;}
+.brand strong span {color:var(--blue);}
+.brand small {font-size:12px;}
+.layout {display:block;min-height:calc(100vh - 84px);}
+nav {display:flex;gap:4px;overflow-x:auto;border:0;border-bottom:1px solid var(--line);padding:0 18px;}
+nav button {width:auto;white-space:nowrap;margin:0;border-radius:0;border-bottom:3px solid transparent;padding:15px 18px;}
+nav button.active {background:transparent;border-bottom-color:var(--blue);color:var(--text);}
+main {max-width:1320px;padding:24px;}
+.card {border-radius:8px;}
+.update-link {font-size:13px;background:transparent;}
+@media(max-width:720px){header{align-items:flex-start;flex-wrap:wrap;}nav{padding:0 8px;}nav button{padding:12px;}main{padding:16px;}}

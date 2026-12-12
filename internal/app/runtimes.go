@@ -87,8 +87,11 @@ func (m *Application) mediaTest() error {
 	for _, g := range gs {
 		o, e := capture("", env, "timeout", "60", media+"/bin/vainfo", "--display", "drm", "--device", g.Node)
 		m.log(o)
-		if e != nil || !strings.Contains(o, "26.3.5") || !strings.Contains(o, "VAEntrypointVLD") {
+		if e != nil || !strings.Contains(o, catalog.MediaVersion) || !strings.Contains(o, "VAEntrypointVLD") {
 			return errf("No se pudo validar %s", g.Name)
+		}
+		if g.ID == "0xe20b" && !arcMediaProfilesOK(o) {
+			return errors.New("El controlador multimedia no anuncia todos los perfiles H.264, HEVC y AV1 esperados en la B580; no se acepta una regresión de capacidades.")
 		}
 	}
 	return os.WriteFile(media+"/.validated", []byte("validated\n"), 0600)
@@ -127,13 +130,24 @@ func (m *Application) buildCompute() error {
 	if e = mkdir(compute); e != nil {
 		return e
 	}
+	packages := make([]string, 0, len(catalog.Compute))
 	for _, artifact := range catalog.Compute {
 		f := artifact.Name
 		m.status("Descargando y verificando " + f)
 		if e = fetch(artifact.URL, artifact.SHA256, t+"/"+f); e != nil {
 			return e
 		}
+		pkg, err := capture("", nil, "dpkg-deb", "-f", t+"/"+f, "Package")
+		if err != nil || !regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]+$`).MatchString(strings.TrimSpace(pkg)) {
+			return errors.New("Invalid upstream package name")
+		}
+		packages = append(packages, strings.TrimSpace(pkg))
 		if e = m.run("", nil, "dpkg-deb", "-x", t+"/"+f, compute); e != nil {
+			return e
+		}
+	}
+	for _, pkg := range packages {
+		if e = preserveDebCopyright(compute, pkg, filepath.Join(compute, "licenses", pkg)); e != nil {
 			return e
 		}
 	}
@@ -166,6 +180,9 @@ func (m *Application) buildMedia() error {
 		if e = untar(p, t+"/"+s.Name+"-src"); e != nil {
 			return e
 		}
+		if e = preserveNotices(t+"/"+s.Name+"-src", filepath.Join(media, "licenses", s.Name)); e != nil {
+			return e
+		}
 	}
 	if e = m.run(t, nil, "apt-get", "download", "vainfo:amd64"); e != nil {
 		return e
@@ -177,6 +194,9 @@ func (m *Application) buildMedia() error {
 	if e = m.run("", nil, "dpkg-deb", "-x", f[0], t+"/tools"); e != nil {
 		return e
 	}
+	if e = preserveDebCopyright(t+"/tools", "vainfo", filepath.Join(media, "licenses", "vainfo")); e != nil {
+		return e
+	}
 	if e = mkdir(media + "/bin"); e != nil {
 		return e
 	}
@@ -184,7 +204,7 @@ func (m *Application) buildMedia() error {
 		return e
 	}
 	env := append(baseEnv(), "PKG_CONFIG_PATH="+media+"/lib/pkgconfig:"+media+"/share/pkgconfig", "CMAKE_PREFIX_PATH="+media)
-	steps := [][]string{{"cmake", "-S", t + "/gmm-src", "-B", t + "/gmm-build", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_INSTALL_PREFIX=" + media, "-DCMAKE_INSTALL_LIBDIR=lib", "-DRUN_TEST_SUITE=OFF"}, {"cmake", "--build", t + "/gmm-build", "--parallel", "4"}, {"cmake", "--install", t + "/gmm-build"}, {"meson", "setup", t + "/va-build", t + "/va-src", "--prefix=" + media, "--libdir=lib", "--buildtype=release", "--wrap-mode=nodownload", "-Dwith_x11=yes", "-Dwith_wayland=yes", "-Dwith_glx=yes", "-Ddriverdir=" + media + "/lib/dri"}, {"meson", "compile", "-C", t + "/va-build", "-j", "4"}, {"meson", "install", "-C", t + "/va-build", "--no-rebuild"}, {"cmake", "-S", t + "/media-src", "-B", t + "/media-build", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TYPE=release", "-DCMAKE_INSTALL_PREFIX=" + media, "-DCMAKE_INSTALL_LIBDIR=lib", "-DCMAKE_INSTALL_RPATH=" + media + "/lib", "-DLIBVA_DRIVERS_PATH=" + media + "/lib/dri", "-DMEDIA_RUN_TEST_SUITE=OFF", "-DENABLE_PRODUCTION_KMD=ON", "-DENABLE_KERNELS=ON", "-DENABLE_NONFREE_KERNELS=ON", "-DBUILD_KERNELS=OFF", "-DINSTALL_DRIVER_SYSCONF=OFF"}, {"cmake", "--build", t + "/media-build", "--parallel", "4"}, {"cmake", "--install", t + "/media-build"}}
+	steps := [][]string{{"cmake", "-S", t + "/gmm-src", "-B", t + "/gmm-build", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_INSTALL_PREFIX=" + media, "-DCMAKE_INSTALL_LIBDIR=lib", "-DRUN_TEST_SUITE=OFF"}, {"cmake", "--build", t + "/gmm-build", "--parallel", "4"}, {"cmake", "--install", t + "/gmm-build"}, {"meson", "setup", t + "/va-build", t + "/va-src", "--prefix=" + media, "--libdir=lib", "--buildtype=release", "--wrap-mode=nodownload", "-Dwith_x11=yes", "-Dwith_wayland=yes", "-Dwith_glx=yes", "-Ddriverdir=" + media + "/lib/dri"}, {"meson", "compile", "-C", t + "/va-build", "-j", "4"}, {"meson", "install", "-C", t + "/va-build", "--no-rebuild"}, {"cmake", "-S", t + "/media-src", "-B", t + "/media-build", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TYPE=release", "-DCMAKE_INSTALL_PREFIX=" + media, "-DCMAKE_INSTALL_LIBDIR=lib", "-DCMAKE_INSTALL_RPATH=" + media + "/lib", "-DLIBVA_DRIVERS_PATH=" + media + "/lib/dri", "-DMEDIA_RUN_TEST_SUITE=OFF", "-DENABLE_PRODUCTION_KMD=ON", "-DENABLE_KERNELS=ON", "-DENABLE_NONFREE_KERNELS=OFF", "-DBUILD_KERNELS=OFF", "-DINSTALL_DRIVER_SYSCONF=OFF"}, {"cmake", "--build", t + "/media-build", "--parallel", "4"}, {"cmake", "--install", t + "/media-build"}}
 	for _, s := range steps {
 		if e = m.run("", env, s[0], s[1:]...); e != nil {
 			return e
@@ -237,29 +257,39 @@ func (m *Application) local(kind, mode string) error {
 		return errors.New("Directorio no reconocido o enlace simbólico")
 	}
 	backup := ""
+	previousOK := false
+	previousManaged := false
 	if exists(p) {
 		if mode != "clean" {
 			m.log("Instalación existente: se prueba sin recompilar.")
 			return probe()
 		}
-		if !exists(p+marker) && !(kind == "compute" && exists(p+"/.intel-gpu-tools-v1/gpu-test")) && !(kind == "media" && exists(p+"/.validated")) {
-			return errors.New("Instalación previa no reconocida; se conserva")
+		previousManaged = managedLocal(p, kind)
+		if !previousManaged && !recognizedLocal(p, kind) && !legacyLayout(p, kind) {
+			return errf("Directorio previo desconocido; no se modifica: %s", p)
 		}
-		if !m.ask("Reinstalación limpia de " + kind + ". Cierra los programas que usan el controlador. Se guardará la copia anterior. ¿Continuar?") {
-			return errors.New("Operación cancelada")
+		prompt := "Reinstalación limpia de " + kind + ". Cierra los programas que usan el controlador. Se guardará la copia anterior. ¿Continuar?"
+		if !previousManaged {
+			prompt = "Se encontró una instalación local anterior de " + kind + " sin registro del asistente. Se conservará íntegra en una copia que no se eliminará automáticamente. Cierra los programas que la usan. ¿Reinstalar?"
 		}
+		if !m.ask(prompt) {
+			return errComponentSkipped
+		}
+		previousOK = probe() == nil
 		backup = p + ".backup-" + stamp()
 		if e := os.Rename(p, backup); e != nil {
 			return e
 		}
 	} else if !m.ask("Preparar " + kind + " local. No se sustituirán bibliotecas gráficas del sistema. ¿Continuar?") {
-		return errors.New("Operación cancelada")
+		return errComponentSkipped
 	}
 	e := build()
 	if e != nil {
 		if backup != "" {
+			failed := ""
 			if exists(p) {
-				if x := os.Rename(p, p+".failed-"+stamp()); x != nil {
+				failed = p + ".failed-" + stamp()
+				if x := os.Rename(p, failed); x != nil {
 					return errf("Error %v; respaldo conservado en %s", e, backup)
 				}
 			}
@@ -267,10 +297,47 @@ func (m *Application) local(kind, mode string) error {
 				return errf("Error %v; respaldo conservado en %s", e, backup)
 			}
 			m.log("Se restauró la instalación anterior.")
+			if failed != "" && safeRoot(failed) {
+				if x := os.RemoveAll(failed); x != nil {
+					m.log("No se pudo retirar el resultado fallido: " + x.Error())
+				}
+			}
 		} else if exists(p) && !exists(p+marker) {
 			os.RemoveAll(p)
 		}
 		return e
 	}
+	if err := markManagedLocal(p, kind); err != nil {
+		m.log("No se pudo registrar la nueva instalación gestionada: " + err.Error())
+		return nil
+	}
+	if previousOK && previousManaged {
+		m.retainBackup(p, backup)
+	} else if backup != "" {
+		m.log("La copia anterior es externa o no superó su comprobación; se conserva sin retirar otras copias.")
+	}
 	return nil
+}
+
+// Compare advertised encode/decode profiles, not performance or actual execution.
+func arcMediaProfilesOK(output string) bool {
+	profiles := map[string]map[string]bool{}
+	for _, line := range strings.Split(output, "\n") {
+		profile, entry, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		profile, entry = strings.TrimSpace(profile), strings.TrimSpace(entry)
+		if profiles[profile] == nil {
+			profiles[profile] = map[string]bool{}
+		}
+		profiles[profile][entry] = true
+	}
+	for _, profile := range []string{"VAProfileH264Main", "VAProfileHEVCMain", "VAProfileAV1Profile0"} {
+		entries := profiles[profile]
+		if !entries["VAEntrypointVLD"] || !(entries["VAEntrypointEncSlice"] || entries["VAEntrypointEncSliceLP"]) {
+			return false
+		}
+	}
+	return true
 }

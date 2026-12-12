@@ -27,6 +27,6 @@ Un servicio root separado deberá recibir solicitudes estructuradas, autorizar o
 - Separar perfiles de soporte por distribución y GPU. Fedora y Arch están detectados, no implementados.
 - Verificar catálogos de cómputo/vídeo dinámicos; actualmente son referencias congeladas heredadas. Mesa consulta los repositorios configurados y HWE de forma temporal cuando se elige.
 - Empaquetar controladores locales precompilados con ABI verificada. La compilación local de Media Driver todavía usa herramientas del host si se elige esa operación.
-- Sustituir la presentación web local por una interfaz nativa y bandeja del sistema; mantener las dos aplicaciones separadas.
+- La presentación se aloja en una ventana GTK/WebKitGTK dedicada, sin navegador externo. Falta validar el muelle y Wayland, implementar la bandeja y evaluar una interfaz sin motor web.
 - Pruebas de integración en contenedores desechables, VM y finalmente equipos físicos para GPU/DRM. Los contenedores de compilación no certifican el hardware.
 - Firma de publicaciones, SBOM, revisión de vulnerabilidades del toolchain y dependencias antes de distribución pública. Fijar imágenes por digest y probar builds reproducibles antes de declarar reproducibilidad bit a bit.

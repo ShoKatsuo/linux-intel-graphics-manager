@@ -19,7 +19,7 @@ catch (e) {
 function tn(tag, text, cls) { const x = document.createElement(tag); x.textContent = text; if (cls)
     x.className = cls; return x; }
 function update(r) { busy = r.Busy; $('status').textContent = r.Status; $('progress').classList.toggle('busy', busy); $('log').textContent = r.Log || 'Sin actividad'; $('log').scrollTop = $('log').scrollHeight; if (r.Plan)
-    $('plan').textContent = r.Plan; $('heading').textContent = r.Mode === 'manager' ? 'Estado del equipo' : 'Preparar tu equipo'; $('step').textContent = r.Mode === 'manager' ? 'Centro de administración' : 'Resumen del equipo'; let g = $('gpus'); g.replaceChildren(); for (let x of r.GPUs || []) {
+    $('plan').textContent = r.Plan; $('heading').textContent = r.Mode === 'manager' ? 'Estado del equipo' : 'Preparar tu equipo'; $('step').textContent = r.Mode === 'manager' ? 'Información general' : 'Resumen del equipo'; let g = $('gpus'); g.replaceChildren(); for (let x of r.GPUs || []) {
     let d = tn('div', '', 'gpu');
     d.append(tn('b', x.Name), tn('div', x.PCI + ' · ' + x.Driver + ' · ' + x.Node, 'muted'), tn('small', x.Temperature || 'Sensores no disponibles', 'muted'));
     g.append(d);
@@ -73,7 +73,7 @@ dlg.oncancel = e => { e.preventDefault(); answer(false); };
 $('quit').onclick = async () => { try {
     await post('quit', {});
     ended = true;
-    document.body.replaceChildren(tn('main', 'Intel Graphics Manager se ha cerrado. Puedes cerrar esta ventana.'));
+    document.body.replaceChildren(tn('main', 'Graphics Software se ha cerrado. Puedes cerrar esta ventana.'));
     window.close();
 }
 catch (e) {

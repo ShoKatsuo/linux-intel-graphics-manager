@@ -27,12 +27,53 @@ func TestPages(t *testing.T) {
 
 func TestInstallerHasAutomaticReviewAndAlternatives(t *testing.T) {
 	page := Page("installer", "test")
-	for _, required := range []string{"id=\"tryHWE\"", "id=\"keepMesa\"", "id=\"removalList\"", "schedulePlan();", "grid-template-rows:auto minmax(0,1fr) auto", "Graphics Installer</title>"} {
+	for _, required := range []string{"id=\"tryHWE\"", "id=\"keepMesa\"", "id=\"removalList\"", "schedulePlan();", "grid-template-rows:auto minmax(0,1fr) auto", "Graphics Driver Installer</title>"} {
 		if !strings.Contains(page, required) {
 			t.Fatal("missing", required)
 		}
 	}
 	if strings.Contains(page, "Pulsa Analizar selección") || strings.Contains(page, "No desinstala el escritorio ni Steam") {
 		t.Fatal("outdated instructions")
+	}
+}
+
+func TestLanguageSelection(t *testing.T) {
+	for _, tc := range []struct {
+		env  map[string]string
+		want string
+	}{
+		{map[string]string{"LANG": "es_PE.UTF-8"}, "es"},
+		{map[string]string{"LANG": "es_PE.UTF-8", "LC_ALL": "en_US.UTF-8"}, "en"},
+		{map[string]string{"LANG": "fr_FR.UTF-8"}, "fr"},
+		{map[string]string{"LANGUAGE": "pt_BR:es:en"}, "pt"},
+		{map[string]string{"LANG": "quz_PE.UTF-8"}, "qu"},
+		{map[string]string{"LANG": "zh_TW.UTF-8"}, "zh-Hant"},
+		{map[string]string{"LANG": "xx_XX"}, "en"},
+		{map[string]string{}, "en"},
+	} {
+		if got := SystemLanguage(func(key string) string { return tc.env[key] }); got != tc.want {
+			t.Fatalf("%v: %s", tc.env, got)
+		}
+	}
+}
+
+func TestIndependentGraphicsSoftwareNavigation(t *testing.T) {
+	page := Page("manager", "test")
+	for _, item := range []string{"Graphics Software</title>", "Proyecto independiente", `data-page="display"`, `data-page="profiles"`, `data-page="tests"`, `data-action="open-installer"`, "todavía no está integrada"} {
+		if !strings.Contains(page, item) {
+			t.Fatal("missing", item)
+		}
+	}
+	if strings.Contains(page, "Intel Graphics Software</title>") {
+		t.Fatal("official branding")
+	}
+}
+
+func TestInstallerFinalActionsAndLanguagePreview(t *testing.T) {
+	p := Page("installer", "test")
+	for _, expected := range []string{`show('reboot', stage === 3);`, `stage === 3 ? 'Salir' : 'Cancelar'`, `id="retryAuth"`, `id="protectionStatus"`, `value="qu"`, `value="pt"`, `value="zh-Hans"`, `id="translationNote"`, `Planned translations`} {
+		if !strings.Contains(p, expected) {
+			t.Fatal("missing", expected)
+		}
 	}
 }

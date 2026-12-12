@@ -142,7 +142,24 @@ func (m *Application) scan() {
 	} else if exists(media + "/lib/dri/iHD_drv_video.so") {
 		p["Media local"] = catalog.MediaVersion + " · pendiente de validar"
 	}
+	protection := ""
+	if regexp.MustCompile(`(?m)^ID="?deepin"?$`).MatchString(read("/etc/os-release")) {
+		protection = "Deepin Solid: se conserva la protección del sistema."
+		if opts, err := capture("", nil, "findmnt", "--noheadings", "--output", "OPTIONS", "--target", "/usr"); err == nil {
+			for _, opt := range strings.Split(strings.TrimSpace(opts), ",") {
+				if opt == "ro" {
+					protection += " /usr: solo lectura."
+					break
+				}
+				if opt == "rw" {
+					protection += " /usr: lectura/escritura."
+					break
+				}
+			}
+		}
+	}
 	m.mu.Lock()
+	m.r.ProtectionStatus = protection
 	m.r.Distro, m.r.Family = platform.ParseOS(read("/etc/os-release"))
 	m.r.GPUs = gs
 	m.r.Packages = p

@@ -3,24 +3,12 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
 )
 
-func TestFindManagedWindow(t *testing.T) {
-	output := "0x01200001  0  42  chromium.chromium host Other window\n0x01400001  0  88  app.intel-graphics-installer host Graphics Installer\n0x01600001  0  99  app.intel-graphics-manager host Graphics Manager"
-	for _, tc := range []struct {
-		class string
-		pid   int
-		id    string
-	}{{"intel-graphics-installer", 0, "0x01400001"}, {"intel-graphics-manager", 0, "0x01600001"}, {"unknown", 42, "0x01200001"}, {"unknown", 0, ""}} {
-		got, ok := findWindow(output, tc.class, tc.pid)
-		if ok != (tc.id != "") || got.ID != tc.id {
-			t.Fatalf("got %+v %v", got, ok)
-		}
-	}
-}
 func TestWindowClosureRespectsOperation(t *testing.T) {
 	m := &Application{quit: make(chan struct{}), r: Report{Busy: true}}
 	m.markWindowClosed()
@@ -61,5 +49,46 @@ func TestActivationDoesNotLaunchOnFailure(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatal(count)
+	}
+}
+
+func TestSingleWindowProcess(t *testing.T) {
+	m := &Application{quit: make(chan struct{})}
+	starts := 0
+	w := &windowController{app: m, info: sessionInfo{URL: "http://127.0.0.1:1/"}, command: func(_ string, _ ...string) *exec.Cmd {
+		starts++
+		return exec.Command("sh", "-c", "trap ':' USR1; trap 'exit 0' TERM; echo READY; while :; do sleep 0.05; done")
+	}}
+	if err := w.activate(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.shutdown()
+	deadline := time.Now().Add(time.Second * 3)
+	for {
+		w.mu.Lock()
+		ready := w.ready
+		w.mu.Unlock()
+		if ready {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("window not ready")
+		}
+		time.Sleep(time.Millisecond * 10)
+	}
+	if err := w.activate(); err != nil {
+		t.Fatal(err)
+	}
+	if starts != 1 {
+		t.Fatalf("started %d windows", starts)
+	}
+	if !w.shutdown() {
+		t.Fatal("window did not terminate")
+	}
+	m.mu.Lock()
+	closed := !m.windowClosedAt.IsZero()
+	m.mu.Unlock()
+	if !closed {
+		t.Fatal("session not notified")
 	}
 }

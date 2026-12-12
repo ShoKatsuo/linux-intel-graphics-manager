@@ -1,0 +1,15 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Linux Graphics Assistant
+Comment: Development preview. See LICENSE, NOTICE, GO-LICENSE,
+ GO-PATENTS (when present), and go-notices for full accompanying texts.
+
+Files: *
+Copyright: Linux Graphics Assistant contributors (individual authors retain their rights)
+License: Apache-2.0
+ See /usr/share/doc/intel-graphics-assistant/LICENSE.
+
+Files: usr/bin/intel-graphics-installer
+Copyright: Linux Graphics Assistant contributors; Go Authors and other Go contributors
+License: Apache-2.0 and BSD-3-Clause and additional Go notices
+ See /usr/share/doc/intel-graphics-assistant/LICENSE and GO-LICENSE;
+ additional toolchain notices are in go-notices.

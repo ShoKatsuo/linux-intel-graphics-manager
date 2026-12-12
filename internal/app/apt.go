@@ -270,7 +270,7 @@ func (m *Application) mesa(r Request) error {
 	m.mu.Unlock()
 	m.log(p)
 	m.mu.Lock()
-	m.r.SystemChangesRequired = len(changes) > 0
+	m.r.SystemChangesRequired = len(changes) > 0 || r.Mode == "clean"
 	m.mu.Unlock()
 	return nil
 }

@@ -101,13 +101,6 @@ func Run(role string, payload []byte) {
 	url := "http://" + serverHost + "/" + m.token + "/"
 	info := sessionInfo{URL: url, PID: os.Getpid()}
 	if !testMode {
-		info.Profile, e = os.MkdirTemp(state, "browser-"+product+"-")
-		if e != nil {
-			fmt.Fprintln(os.Stderr, e)
-			return
-		}
-	}
-	if !testMode {
 		m.window = &windowController{info: info, app: m}
 	}
 	go srv.Serve(ln)
@@ -117,14 +110,9 @@ func Run(role string, payload []byte) {
 	} else {
 		if err := m.window.activate(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			_ = os.RemoveAll(info.Profile)
 			return
 		}
-		defer func() {
-			if m.window.shutdown() {
-				_ = os.RemoveAll(info.Profile)
-			}
-		}()
+		defer m.window.shutdown()
 	}
 	if e = saveSession(path, info); e != nil {
 		fmt.Fprintln(os.Stderr, e)

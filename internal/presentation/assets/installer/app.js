@@ -3,10 +3,10 @@ const $ = id => document.getElementById(id);
 const controls = ['mesa', 'compute', 'media', 'manager', 'clean', 'choice'];
 let stage = 0, busy = true, approved = false, lastPrompt = '', ended = false, report = {}, configured = false, restoredStage = false;
 let epoch = 0, sending = false, reading = false, planPending = false, debounce;
-function text(id, value) { $(id).textContent = value || ''; }
+function text(id, value) { $(id).textContent = tr(value || ''); }
 function show(id, visible) { $(id).classList.toggle('hidden', !visible); }
 function req(Action) {
-    return {Action, Choice: $('choice').value, Mode: $('clean').checked ? 'clean' : 'update', Mesa: $('mesa').checked, Compute: $('compute').checked, Media: $('media').checked, InstallManager: $('manager').checked};
+    return {Action, Choice: $('choice').value, Mode: $('clean').checked ? 'clean' : 'update', Mesa: $('mesa').checked, Compute: $('compute').checked, Media: $('media').checked, InstallManager: $('manager').checked, AcceptTerms: $('terms').checked};
 }
 async function post(path, data) {
     const response = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
@@ -25,11 +25,12 @@ function buttons() {
     show('back', stage === 1);
     show('analyze', stage === 1);
     show('next', stage === 0 || stage === 1);
-    show('reboot', stage === 3 && !report.Error && report.Supported);
+    show('reboot', stage === 3);
+    show('retryAuth', stage === 0 && !busy);
     text('next', stage === 0 ? 'Continuar' : 'Instalar');
-    $('next').disabled = busy || (stage === 1 && !approved);
-    for (const id of ['analyze', 'back', 'quit', 'reboot', 'tryHWE', 'keepMesa']) $(id).disabled = busy;
-    text('quit', stage === 3 ? 'Finalizar' : 'Cancelar');
+    $('next').disabled = busy || ! $('terms').checked || (stage === 1 && !approved);
+    for (const id of ['analyze', 'back', 'quit', 'reboot', 'tryHWE', 'keepMesa', 'skipBlocked']) $(id).disabled = busy;
+    text('quit', stage === 3 ? 'Salir' : 'Cancelar');
     for (const id of controls) $(id).disabled = busy || (!report.Supported && id !== 'manager');
 }
 function resetPlan() {
@@ -51,22 +52,24 @@ function list(id, values) {
     element.replaceChildren();
     for (const value of values) {
         const item = document.createElement('div');
-        item.textContent = value;
+        item.textContent = tr(value);
         element.append(item);
     }
 }
-function results(id, value) { list(id, Object.entries(value.Results || {}).map(([key, status]) => key + ' — ' + status)); }
+function results(id, value) { list(id, Object.entries(value.Results || {}).map(([key, status]) => tr(key) + ' — ' + tr(status))); }
 function presentPlan(r) {
     approved = !r.Error && !r.SystemChangesRequired;
-    const message = r.Error || (r.SystemChangesRequired ? 'Se necesitan cambios en los controladores o dependencias del sistema. Esta versión permite comprobarlos, pero aún no aplicarlos.' : 'Todo listo. Puedes instalar los componentes seleccionados.');
+    const message = friendlyError(r.Error) || (r.SystemChangesRequired ? 'Algunos componentes requieren permisos administrativos. Esta versión todavía no puede instalarlos. Puedes omitirlos y continuar.' : 'Todo listo. Puedes instalar los componentes seleccionados.');
     text('notice', message);
     $('notice').className = approved ? 'good' : 'warn';
-    text('plan', r.Plan || 'No se ha aprobado ningún cambio.');
-    const keep = $('mesa').checked && !approved;
+    text('plan', [r.Plan, r.Error].filter(Boolean).join('\n') || 'No se ha aprobado ningún cambio.');
+    const keep = $('mesa').checked && r.MesaBlocked;
+    const skip = Boolean(r.MesaBlocked || r.ComputeBlocked || r.MediaBlocked);
     const alternative = $('mesa').checked && r.AlternativeHWE && $('choice').value !== 'hwe';
     show('tryHWE', alternative);
     show('keepMesa', keep);
-    show('alternatives', keep || alternative || Boolean(r.RemovalNote));
+    show('skipBlocked', skip);
+    show('alternatives', skip || alternative || Boolean(r.RemovalNote));
     show('removal', Boolean(r.RemovalNote));
     text('removalNote', r.RemovalNote);
     list('removalList', (r.RemovalPreview || []).map(x => x.Package + ' — ' + (x.Description || 'Descripción no disponible') + ' (' + x.Version + ')'));
@@ -77,6 +80,8 @@ function update(r) {
     text('scanTitle', busy && r.LastAction === 'scan' ? 'Comprobando tu equipo' : 'Tu equipo');
     text('distro', r.Distro || 'Detectando distribución…');
     text('family', r.Family);
+    text('adminStatus', r.AdminStatus);
+    text('protectionStatus', r.ProtectionStatus);
     list('gpus', (r.GPUs || []).map(g => g.Name + ' · ' + g.Driver + ' · ' + g.PCI));
     text('compat', r.Supported ? 'Equipo reconocido para la instalación de controladores locales.' : 'Diagnóstico disponible. La instalación de controladores aún no está habilitada para este equipo.');
     $('compat').className = r.Supported ? 'good' : 'warn';
@@ -103,11 +108,12 @@ function update(r) {
         presentPlan(r);
     }
     if (!busy && r.LastAction === 'install' && stage === 2) {
-        text('finishTitle', r.Error ? 'Instalación detenida' : 'Instalación finalizada');
-        text('finishText', r.Error || 'Revisa el estado de cada componente. Si instalaste Graphics Manager, puedes abrirlo desde el menú de aplicaciones.');
+        text('finishTitle', r.Error ? 'Instalación finalizada con incidencias' : 'Instalación finalizada');
+        text('finishText', friendlyError(r.Error) || 'Revisa el estado de cada componente. Si instalaste Graphics Software, puedes abrirlo desde el menú de aplicaciones.');
         results('results', r);
         page(3);
     }
+    if (stage === 3 && !busy && r.LastAction === 'reboot' && r.Error) text('finishText', friendlyError(r.Error));
     if (r.Prompt && r.Prompt !== lastPrompt) {
         lastPrompt = r.Prompt;
         text('prompt', r.Prompt);
@@ -147,6 +153,7 @@ async function action(name) {
         planPending = false;
         text('notice', error.message);
         text('installstatus', error.message);
+        if (stage === 3) text('finishText', error.message);
     } finally { sending = false; buttons(); await refresh(); }
 }
 $('next').onclick = () => {
@@ -156,7 +163,13 @@ $('next').onclick = () => {
 $('back').onclick = () => { clearTimeout(debounce); approved = false; page(0); };
 $('analyze').onclick = () => action('plan');
 $('tryHWE').onclick = () => { $('choice').value = 'hwe'; schedulePlan(); };
+$('terms').onchange = buttons;
+$('skipBlocked').onclick = () => {
+    for (const [key, id] of [['MesaBlocked','mesa'],['ComputeBlocked','compute'],['MediaBlocked','media']]) if (report[key]) $(id).checked = false;
+    schedulePlan();
+};
 $('keepMesa').onclick = () => { $('mesa').checked = false; $('choice').value = 'official'; schedulePlan(); };
+$('retryAuth').onclick = () => action('authorize');
 $('reboot').onclick = () => action('reboot');
 $('quit').onclick = async () => {
     try { await post('quit', {}); ended = true; window.close(); }
@@ -174,6 +187,12 @@ $('dlg').oncancel = event => { event.preventDefault(); answer(false); };
 window.addEventListener('pagehide', event => {
     if (!ended && !event.persisted) fetch('window-closed', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}', keepalive:true}).catch(() => {});
 });
+translateStatic();
+$('language').onchange = () => {
+    setLanguage($('language').value);
+    if ('Busy' in report) { lastPrompt = ''; update(report); }
+    if (stage === 1 && !busy) schedulePlan();
+};
 page(0);
 refresh();
 setInterval(refresh, 800);

@@ -18,3 +18,10 @@
 - No se incluyen nombres de equipos de desarrollo ni rutas personales.
 
 No ejecutados aquí: Docker Compose, imágenes Go 1.27.5 y Sonar Scanner, Quality Gate real, instalación DEB en Deepin, ventanas gráficas reales y pruebas de GPU. El pipeline probado directamente no sustituye una prueba dentro de Docker. No se ha aprobado una publicación pública. Sigue bloqueada la instalación privilegiada de controladores del sistema.
+
+## 0.5.0-alpha.4
+
+- Go unit tests cover locale selection, local clean mode, required terms, managed backup retention, session lifecycle and simulated process reactivation.
+- GTK/WebKitGTK host needs a real compilation and desktop test using Docker Compose; verify APT dependencies before installing the DEB. The interface is not a pure native widget migration.
+- Spanish/English installer strings are provided; technical diagnostics may remain in their original language. Manager localization, tray, full compute validation and privileged APT transactions are pending.
+- Retention is one managed recovery copy per component and reference version after successful checks; unrecognized or unverified copies are preserved. Compute checks without an existing executable probe only verify linkage, not a GPU kernel. System package rollback is not yet implemented.

@@ -1,0 +1,74 @@
+package app
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestInstallTasksContinueAfterIndependentFailure(t *testing.T) {
+	m := &Application{}
+	ran := false
+	err := m.runInstallTasks([]installTask{{"compute", true, func() error { return errors.New("failure") }}, {"media", true, func() error { return errComponentSkipped }}, {"manager", true, func() error { ran = true; return nil }}})
+	if err == nil || !ran || !strings.HasPrefix(m.r.Results["manager"], "Completado") || !strings.HasPrefix(m.r.Results["media"], "Omitido") {
+		t.Fatalf("unexpected results: %+v %v", m.r.Results, err)
+	}
+}
+func TestPolkitSubject(t *testing.T) {
+	stat := "42 (a name) S " + strings.Repeat("0 ", 18) + "1234 0"
+	got, err := polkitSubject(stat, 42, 1000)
+	if err != nil || got != "42,1234,1000" {
+		t.Fatalf("%q %v", got, err)
+	}
+	if _, err := polkitSubject("invalid", 42, 1000); err == nil {
+		t.Fatal("invalid subject accepted")
+	}
+}
+func TestLegacyLayout(t *testing.T) {
+	dir := t.TempDir()
+	if legacyLayout(dir, "compute") {
+		t.Fatal("empty folder recognized")
+	}
+	lib := filepath.Join(dir, "usr/lib")
+	if err := os.MkdirAll(lib, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"libze_intel_gpu.so.1", "libigdrcl.so"} {
+		if err := os.WriteFile(filepath.Join(lib, name), []byte("test"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !legacyLayout(dir, "compute") || recognizedLocal(dir, "compute") {
+		t.Fatal("legacy detection must not confer managed ownership")
+	}
+}
+
+func TestManagedOwnershipNotInferredFromValidation(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".validated"), []byte("validated"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !recognizedLocal(dir, "media") || managedLocal(dir, "media") {
+		t.Fatal("external validation marker implies ownership")
+	}
+	if err := markManagedLocal(dir, "media"); err != nil {
+		t.Fatal(err)
+	}
+	if !managedLocal(dir, "media") || managedLocal(dir, "compute") {
+		t.Fatal("wrong managed marker")
+	}
+}
+func TestArcMediaProfiles(t *testing.T) {
+	var lines []string
+	for _, profile := range []string{"VAProfileH264Main", "VAProfileHEVCMain", "VAProfileAV1Profile0"} {
+		lines = append(lines, profile+": VAEntrypointVLD", profile+": VAEntrypointEncSlice")
+	}
+	if !arcMediaProfilesOK(strings.Join(lines, "\n")) {
+		t.Fatal("valid capabilities rejected")
+	}
+	if arcMediaProfilesOK(strings.Join(lines[:len(lines)-1], "\n")) {
+		t.Fatal("AV1 encode regression accepted")
+	}
+}

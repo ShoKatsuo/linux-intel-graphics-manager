@@ -12,27 +12,29 @@ import (
 	"time"
 )
 
-var errSystemChangesDisabled = errors.New("Esta versión permite comprobar cambios en el sistema, pero aún no aplicarlos. Puedes conservar los controladores actuales e instalar Graphics Manager.")
+var errSystemChangesDisabled = errors.New("Esta versión permite comprobar cambios en el sistema, pero aún no aplicarlos. Puedes conservar los controladores actuales e instalar Graphics Software.")
 
 type Request struct {
-	Action, Choice, Mode, Profile, App, GPU string
-	Mesa, Compute, Media, InstallManager    bool
+	Action, Choice, Mode, Profile, App, GPU           string
+	Mesa, Compute, Media, InstallManager, AcceptTerms bool
 }
 type Report struct {
-	Busy                              bool
-	Status, Log, Prompt, Mode         string
-	GPUs                              []GPU
-	Packages                          map[string]string
-	Warnings                          []string
-	Supported, Installed              bool
-	SystemChangesRequired             bool
-	Plan                              string
-	GraphicsTarget                    string
-	AlternativeHWE                    bool
-	RemovalPreview                    []aptplan.Removal
-	RemovalNote                       string
-	Distro, Family, LastAction, Error string
-	Results                           map[string]string
+	Busy                                      bool
+	Status, Log, Prompt, Mode                 string
+	AdminStatus, ProtectionStatus             string
+	GPUs                                      []GPU
+	Packages                                  map[string]string
+	Warnings                                  []string
+	Supported, Installed                      bool
+	SystemChangesRequired                     bool
+	MesaBlocked, ComputeBlocked, MediaBlocked bool
+	Plan                                      string
+	GraphicsTarget                            string
+	AlternativeHWE                            bool
+	RemovalPreview                            []aptplan.Removal
+	RemovalNote                               string
+	Distro, Family, LastAction, Error         string
+	Results                                   map[string]string
 }
 type Application struct {
 	mu             sync.Mutex
@@ -105,9 +107,17 @@ func (m *Application) ask(s string) bool {
 	return yes
 }
 func (m *Application) status(s string) { m.mu.Lock(); m.r.Status = s; m.mu.Unlock(); m.log(s) }
+
+// Clean mode applies to local runtimes only until system reinstalls are audited.
+func graphicsRequest(r Request) Request {
+	r.Mode = "update"
+	return r
+}
+
 func (m *Application) preflight(r Request) error {
 	m.mu.Lock()
 	m.r.SystemChangesRequired = false
+	m.r.MesaBlocked, m.r.ComputeBlocked, m.r.MediaBlocked = false, false, false
 	m.mu.Unlock()
 	if !r.Mesa && !r.Compute && !r.Media && !r.InstallManager {
 		return errors.New("Selecciona al menos un componente")
@@ -129,23 +139,46 @@ func (m *Application) preflight(r Request) error {
 		}
 	}
 	if r.Mesa {
-		if e := m.mesa(r); e != nil {
+		if e := m.mesa(graphicsRequest(r)); e != nil {
+			m.mu.Lock()
+			m.r.MesaBlocked = true
+			m.mu.Unlock()
 			return e
 		}
+		m.mu.Lock()
+		m.r.MesaBlocked = m.r.SystemChangesRequired
+		m.mu.Unlock()
 	}
 	m.mu.Lock()
 	plan := m.r.Plan
 	m.mu.Unlock()
+	if r.Mesa && r.Mode == "clean" {
+		plan += "\nMesa: solo se comprueba la actualización. La instalación limpia se aplica a controladores locales."
+	}
 	if !r.Mesa {
 		plan = "Mesa: se conserva sin cambios."
 	}
-	checkDeps := func(pkgs []string) error {
+	checkDeps := func(pkgs []string, component string) error {
 		ch, e := m.sim("", nil, append([]string{"--no-remove", "--no-install-recommends", "install"}, pkgs...))
 		if e != nil {
+			m.mu.Lock()
+			if component == "compute" {
+				m.r.ComputeBlocked = true
+			} else {
+				m.r.MediaBlocked = true
+			}
+			m.mu.Unlock()
 			return e
 		}
 		for _, c := range ch {
 			if c.Old != "" {
+				m.mu.Lock()
+				if component == "compute" {
+					m.r.ComputeBlocked = true
+				} else {
+					m.r.MediaBlocked = true
+				}
+				m.mu.Unlock()
 				return errf("La preparación requiere modificar %s; bloqueada", c.Package)
 			}
 		}
@@ -154,36 +187,63 @@ func (m *Application) preflight(r Request) error {
 			plan += " · instalación privilegiada bloqueada en esta versión"
 			m.mu.Lock()
 			m.r.SystemChangesRequired = true
+			if component == "compute" {
+				m.r.ComputeBlocked = true
+			} else {
+				m.r.MediaBlocked = true
+			}
 			m.mu.Unlock()
 		}
 		return nil
 	}
 	if r.Compute {
+		if r.Mode == "clean" && exists(compute) {
+			if !safeRoot(compute) || (!recognizedLocal(compute, "compute") && !legacyLayout(compute, "compute")) {
+				m.mu.Lock()
+				m.r.ComputeBlocked = true
+				m.mu.Unlock()
+				return errors.New("El directorio de cómputo anterior es desconocido. Se conserva; puedes omitir este componente.")
+			}
+			if !managedLocal(compute, "compute") {
+				plan += "\nCómputo: instalación externa reconocida por estructura; se pedirá autorización para conservarla en una copia antes de reinstalar."
+			}
+		}
 		if exists(compute+"/usr") && r.Mode != "clean" {
 			plan += "\nCómputo: instalación local presente, se comprobará."
 		} else {
 			plan += "\nCómputo: catálogo local verificado por hash; se conservarán bibliotecas del sistema."
 			if o, _ := capture("", nil, "ldconfig", "-p"); !strings.Contains(o, "libze_loader.so.1") {
-				if e := checkDeps([]string{"libze1"}); e != nil {
+				if e := checkDeps([]string{"libze1"}, "compute"); e != nil {
 					return e
 				}
 			}
 		}
 	}
 	if r.Media {
+		if r.Mode == "clean" && exists(media) {
+			if !safeRoot(media) || (!recognizedLocal(media, "media") && !legacyLayout(media, "media")) {
+				m.mu.Lock()
+				m.r.MediaBlocked = true
+				m.mu.Unlock()
+				return errors.New("El directorio multimedia anterior es desconocido. Se conserva; puedes omitir este componente.")
+			}
+			if !managedLocal(media, "media") {
+				plan += "\nVídeo: la instalación anterior es externa y no se eliminará automáticamente."
+			}
+		}
 		if exists(media+"/lib/dri/iHD_drv_video.so") && r.Mode != "clean" {
 			plan += "\nVídeo: instalación local presente, se comprobará."
 		} else if r.Mode != "clean" && m.nativeMediaOK() {
 			plan += "\nVídeo: iHD del sistema cubre la B580; se conserva."
 		} else {
-			plan += "\nVídeo: se comprobará primero el iHD del sistema. Si no cubre B580, alternativa local validada."
-			if e := checkDeps(mediaDeps); e != nil {
+			plan += "\nVídeo: se comprobará primero el iHD del sistema. Si no cubre B580, alternativa local experimental con kernels libres."
+			if e := checkDeps(mediaDeps, "media"); e != nil {
 				return e
 			}
 		}
 	}
 	if r.InstallManager {
-		plan += "\nGraphics Manager: instalar ejecutable independiente y acceso de menú (sin sudo)."
+		plan += "\nGraphics Software: instalar ejecutable independiente y acceso de menú (sin sudo)."
 	}
 	m.mu.Lock()
 	m.r.Plan = plan
@@ -195,7 +255,7 @@ func (m *Application) do(r Request) error {
 	if product == "manager" && in([]string{"plan", "install", "manager"}, r.Action) {
 		return errors.New("Abre el asistente de actualizaciones independiente.")
 	}
-	if product == "installer" && !in([]string{"scan", "plan", "install", "reboot"}, r.Action) {
+	if product == "installer" && !in([]string{"scan", "plan", "install", "reboot", "authorize"}, r.Action) {
 		return errors.New("Acción reservada al administrador instalado")
 	}
 	if testMode && r.Action != "scan" {
@@ -203,7 +263,13 @@ func (m *Application) do(r Request) error {
 	}
 	switch r.Action {
 	case "scan":
+		if product == "installer" && !testMode {
+			m.authorize()
+		}
 		m.scan()
+		return nil
+	case "authorize":
+		m.authorize()
 		return nil
 	case "plan":
 		if product == "installer" {
@@ -212,6 +278,9 @@ func (m *Application) do(r Request) error {
 		return m.mesa(r)
 	case "install":
 		if product == "installer" {
+			if !r.AcceptTerms {
+				return errors.New("Debes aceptar los términos antes de instalar.")
+			}
 			if e := m.preflight(r); e != nil {
 				return e
 			}
@@ -230,46 +299,14 @@ func (m *Application) do(r Request) error {
 				return e
 			}
 		}
-		tasks := []struct {
-			name    string
-			enabled bool
-			fn      func() error
-		}{
-			{"Gráficos Mesa / Vulkan", r.Mesa, func() error { return nil }},
-			{"Cómputo Intel", r.Compute, func() error { return m.local("compute", r.Mode) }},
-			{"Vídeo Intel", r.Media, func() error { return m.local("media", r.Mode) }},
-			{"Graphics Manager", r.InstallManager && product == "installer", installManager},
+		tasks := []installTask{
+			{"Graphics Driver (Mesa / Vulkan)", r.Mesa, func() error { return nil }},
+			{"Intel Compute Runtime", r.Compute, func() error { return m.local("compute", r.Mode) }},
+			{"Intel Media Driver", r.Media, func() error { return m.local("media", r.Mode) }},
+			{"Graphics Software", r.InstallManager && product == "installer", installManager},
 		}
-		for _, t := range tasks {
-			if !t.enabled {
-				continue
-			}
-			m.mu.Lock()
-			m.r.Results[t.name] = "Pendiente"
-			m.mu.Unlock()
-		}
-		for _, t := range tasks {
-			if !t.enabled {
-				continue
-			}
-			m.status("Preparando: " + t.name)
-			e := t.fn()
-			m.mu.Lock()
-			if e != nil {
-				m.r.Results[t.name] = "Detenido: " + e.Error()
-			} else {
-				m.r.Results[t.name] = "Completado (consulta los detalles)"
-				if t.name == "Gráficos Mesa / Vulkan" {
-					m.r.Results[t.name] = "Sin cambios: controlador conservado"
-				}
-			}
-			m.mu.Unlock()
-			if e != nil {
-				return e
-			}
-		}
-		m.log("Operación finalizada. Reinicio opcional; consulta los resultados por componente.")
-		return nil
+		return m.runInstallTasks(tasks)
+
 	case "manager":
 		return installManager()
 	case "open-installer":
@@ -312,10 +349,13 @@ func (m *Application) start(r Request) bool {
 		m.r.Results = map[string]string{}
 	}
 	m.r.Status = "Trabajando…"
-	m.r.Log = ""
+	if r.Action != "reboot" {
+		m.r.Log = ""
+	}
 	m.r.Plan = ""
 	m.r.GraphicsTarget = ""
 	m.r.SystemChangesRequired = false
+	m.r.MesaBlocked, m.r.ComputeBlocked, m.r.MediaBlocked = false, false, false
 	m.r.AlternativeHWE = false
 	m.r.RemovalPreview = nil
 	m.r.RemovalNote = ""

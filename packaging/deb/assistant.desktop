@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Graphics Installer
-Name[es]=Graphics Installer
+Name=Graphics Driver Installer
+Name[es]=Graphics Driver Installer
 Comment=Diagnose and prepare Intel graphics driver updates
 Comment[es]=Analizar y preparar actualizaciones gráficas Intel
 Exec=/usr/bin/intel-graphics-installer

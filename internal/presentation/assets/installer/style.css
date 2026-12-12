@@ -261,3 +261,6 @@ footer { background:#0d1322; }
 #removalList { font-size:13px; overflow-wrap:anywhere; }
 #removalList div { padding:6px 0; border-bottom:1px solid var(--line); }
 @media(max-width:680px) { main {grid-template-rows:auto minmax(0,1fr);} }
+.header-options { display:flex; gap:14px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+.header-options label { margin:0; align-items:center; font-size:12px; }
+.header-options select { padding:4px 8px; font-size:13px; }

@@ -20,7 +20,7 @@ unset SONAR_TOKEN
 
 El scanner usa red del host (Linux; en Docker Desktop puede requerir habilitar esa función). Ajustar la URL para el servidor privado. No enviar código a una instalación externa sin autorización. El token se pasa por el entorno, no se versiona; los administradores de Docker pueden inspeccionar variables de contenedores. Retirar el contenedor del scanner después del análisis con `docker compose --profile sonar down`.
 
-Para generar el paquete del perfil de publicación, con el servidor y credenciales configurados, usar `docker compose --profile release up --build`. El servicio `release` depende de que el scanner finalice correctamente y verifica el manifiesto de fuentes y el checksum del paquete antes de copiarlo a `dist/release/`. Revisar los códigos de salida con `docker compose --profile release ps -a`. No usar `--exit-code-from` en el pipeline multiservicio: detendría otros servicios al terminar la primera etapa. No ejecutar `release` de forma aislada. Si hay archivos de una publicación anterior, no confundirlos con la ejecución actual. Esta puerta de calidad no certifica hardware, seguridad ni compatibilidad de la distribución.
+El perfil `release` permanece bloqueado hasta completar la auditoría legal y de seguridad, incluso si SonarQube supera el Quality Gate. Los paquetes de desarrollo se generan con `docker compose up --build`. No publicar los artefactos de esta fase como binarios públicos. Consulta `docs/legal/redistribution-policy.md`.
 
 ## Servidor privado opcional
 

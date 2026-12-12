@@ -1,4 +1,20 @@
 # Changelog
+## 0.5.0-alpha.5
+
+- Continue independent component operations after failures and preserve external local installations during clean setup.
+- System-managed authentication at startup; no passwords stored; protected system changes remain disabled.
+- Restart and exit available even after partial failure.
+- Add draft translations and locale detection; keep unfinished languages explicitly marked.
+- Preserve Deepin Solid protection and document administrative scope.
+
+
+## 0.5.0-alpha.4
+
+- Ventana GTK/WebKitGTK sin navegador externo.
+- Instalación limpia limitada a componentes locales; alternativas para omitir componentes bloqueados.
+- Retención de una copia gestionada por componente y versión tras validar el nuevo controlador.
+- Selector de idioma español/inglés y términos de instalación.
+- Licencia Apache-2.0 y documentación para contribuciones.
 
 ## 0.5.0-alpha.3
 
@@ -25,3 +41,9 @@
 ## 0.4.0 (preview anterior)
 
 - Asistente DEB y manager independiente; sesiones separadas y diagnóstico inicial de distribuciones.
+
+### Alpha.4 legal and desktop identity review
+
+- Graphics Software is the independent administration application; use original artwork and official upstream component names only when referring to those components.
+- Preserve upstream licensing notices during new local runtime installations and prefer free media kernels.
+- Include DEB copyright, Go toolchain notices, acknowledgements and preliminary dependency inventory. Block public release pending artifact-level compliance review.

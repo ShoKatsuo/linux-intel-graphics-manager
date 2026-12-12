@@ -1,0 +1,3 @@
+# Terms of use
+
+This independent development preview is licensed under Apache-2.0. The license text controls the rights to use, modify and redistribute original code. Third-party software retains its own terms. This project is not affiliated with Intel and does not provide manufacturer support. Save work before changing drivers; review the plan and authorize changes explicitly. The software is provided without warranties to the extent permitted by applicable law. Nothing in this notice removes statutory rights or expands the Apache-2.0 restrictions. Report installer faults to this project; upstream faults may require upstream support. No telemetry is collected. Network requests to package repositories and upstream hosts may be necessary to check and download software.

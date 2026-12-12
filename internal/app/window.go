@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -8,97 +9,21 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
 )
 
-func windowClass(role string) string { return "intel-graphics-" + role }
-func desktopID(role string) string {
-	if role == "installer" {
-		return "intel-graphics-assistant-community.desktop"
-	}
-	return "intel-graphics-manager-community.desktop"
-}
-
-type desktopWindow struct {
-	ID, Class string
-	PID       int
-}
-
-// wmctrl -lpx lists managed X11 windows, including minimized windows.
-func findWindow(output, class string, pid int) (desktopWindow, bool) {
-	for _, line := range strings.Split(output, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 5 {
-			continue
-		}
-		n, err := strconv.Atoi(fields[2])
-		if err != nil {
-			continue
-		}
-		if (pid > 0 && n == pid) || fields[3] == class || strings.HasSuffix(fields[3], "."+class) {
-			if strings.HasPrefix(fields[0], "0x") {
-				return desktopWindow{fields[0], fields[3], n}, true
-			}
-		}
-	}
-	return desktopWindow{}, false
-}
-
-func managedWindow(pid int) (desktopWindow, bool) {
-	if os.Getenv("DISPLAY") == "" || !has("wmctrl") {
-		return desktopWindow{}, false
-	}
-	output, err := capture("", nil, "wmctrl", "-lpx")
-	if err != nil {
-		return desktopWindow{}, false
-	}
-	return findWindow(output, windowClass(product), pid)
-}
-
-func identifyWindow(w desktopWindow) {
-	class := windowClass(product)
-	if has("xdotool") && w.Class != class+"."+class {
-		_, _ = capture("", nil, "xdotool", "set_window", "--class", class, "--classname", class, w.ID)
-	}
-}
-
-func openWindow(s sessionInfo) (*exec.Cmd, error) {
-	if s.Profile == "" {
-		return nil, errors.New("No hay un perfil de ventana independiente")
-	}
-	for _, name := range []string{"google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "microsoft-edge"} {
-		if !has(name) {
-			continue
-		}
-		args := []string{"--app=" + s.URL, "--user-data-dir=" + s.Profile, "--class=" + windowClass(product), "--no-first-run", "--no-proxy-server", "--no-default-browser-check", "--disable-background-mode", "--window-size=1000,720"}
-		if os.Getenv("XDG_SESSION_TYPE") == "x11" {
-			args = append(args, "--ozone-platform=x11")
-		}
-		c := exec.Command(name, args...)
-		for _, v := range os.Environ() {
-			if !strings.HasPrefix(v, "CHROME_DESKTOP=") {
-				c.Env = append(c.Env, v)
-			}
-		}
-		c.Env = append(c.Env, "CHROME_DESKTOP="+desktopID(product))
-		if err := c.Start(); err == nil {
-			return c, nil
-		}
-	}
-	return nil, errors.New("No se encontró un navegador compatible. Abre el asistente desde un escritorio con Chrome, Chromium o Edge.")
-}
+const desktopHelper = "/usr/lib/intel-graphics-assistant/graphics-window"
 
 type windowController struct {
-	mu      sync.Mutex
-	info    sessionInfo
-	app     *Application
-	process *exec.Cmd
-	done    chan struct{}
-	closed  bool
+	mu            sync.Mutex
+	info          sessionInfo
+	app           *Application
+	process       *exec.Cmd
+	command       func(string, ...string) *exec.Cmd
+	done          chan struct{}
+	ready, closed bool
 }
 
 func (w *windowController) activate() error {
@@ -114,44 +39,48 @@ func (w *windowController) activate() error {
 		return errors.New("La sesión está finalizando")
 	}
 	if w.process != nil {
-		if x, ok := managedWindow(w.process.Process.Pid); ok {
-			identifyWindow(x)
-			if _, err := capture("", nil, "wmctrl", "-ia", x.ID); err == nil {
-				return nil
-			}
+		if !w.ready {
+			return nil
 		}
-		return errors.New("El asistente ya está abierto. Selecciona su ventana en el muelle o con Alt+Tab.")
+		return w.process.Process.Signal(syscall.SIGUSR1)
 	}
-	c, err := openWindow(w.info)
+	command := w.command
+	if command == nil {
+		command = exec.Command
+	}
+	c := command(desktopHelper, product, w.info.URL)
+	c.Stderr = os.Stderr
+	pipe, err := c.StdoutPipe()
 	if err != nil {
 		return err
 	}
-	w.process = c
-	w.done = make(chan struct{})
+	if err = c.Start(); err != nil {
+		return fmt.Errorf("No se pudo abrir la ventana del asistente: %w", err)
+	}
+	w.process, w.done, w.ready = c, make(chan struct{}), false
 	done := w.done
 	w.app.windowOpened()
 	go func() {
-		_ = c.Wait()
+		scanner := bufio.NewScanner(pipe)
+		for scanner.Scan() {
+			if scanner.Text() == "READY" {
+				w.mu.Lock()
+				if w.process == c {
+					w.ready = true
+				}
+				w.mu.Unlock()
+			}
+		}
+		if err := c.Wait(); err != nil {
+			fmt.Fprintln(os.Stderr, "Graphics window:", err)
+		}
 		w.mu.Lock()
 		if w.process == c {
-			w.process = nil
+			w.process, w.ready = nil, false
 			w.app.markWindowClosed()
 		}
 		close(done)
 		w.mu.Unlock()
-	}()
-	go func() {
-		for i := 0; i < 40; i++ {
-			select {
-			case <-done:
-				return
-			case <-time.After(250 * time.Millisecond):
-			}
-			if x, ok := managedWindow(c.Process.Pid); ok {
-				identifyWindow(x)
-				return
-			}
-		}
 	}()
 	return nil
 }
@@ -164,7 +93,6 @@ func (w *windowController) shutdown() bool {
 	if c == nil {
 		return true
 	}
-	// Only terminate the process created with our dedicated browser profile.
 	_ = c.Process.Signal(syscall.SIGTERM)
 	select {
 	case <-done:
@@ -173,7 +101,6 @@ func (w *windowController) shutdown() bool {
 		return false
 	}
 }
-
 func requestActivation(s sessionInfo) error {
 	req, err := http.NewRequest("POST", s.URL+"activate", bytes.NewBufferString("{}"))
 	if err != nil {

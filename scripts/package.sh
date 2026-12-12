@@ -21,13 +21,32 @@ FLAGS="-s -w -X graphicsmanager.local/community/internal/release.Version=$VERSIO
     ./cmd/installer/payload/manager --version | grep -F "manager $VERSION"
 )
 ROOT="$WORK/root"
+cc -O2 -Wall -Wextra -Wno-deprecated-declarations packaging/native-window.c -o "$WORK/graphics-window" $(pkg-config --cflags --libs gtk+-3.0 webkit2gtk-4.1)
+strip --strip-unneeded "$WORK/graphics-window"
 install -d "$ROOT/DEBIAN" "$ROOT/usr/bin" "$ROOT/usr/share/applications" "$ROOT/usr/share/icons/hicolor/scalable/apps" "$ROOT/usr/share/doc/intel-graphics-assistant"
 install -m 0755 "$WORK/installer" "$ROOT/usr/bin/intel-graphics-installer"
+install -D -m 0755 "$WORK/graphics-window" "$ROOT/usr/lib/intel-graphics-assistant/graphics-window"
 install -m 0644 packaging/deb/assistant.desktop "$ROOT/usr/share/applications/intel-graphics-assistant-community.desktop"
 install -m 0644 packaging/deb/icon.svg "$ROOT/usr/share/icons/hicolor/scalable/apps/intel-graphics-assistant-community.svg"
 install -m 0644 packaging/deb/README-user.txt "$ROOT/usr/share/doc/intel-graphics-assistant/README"
+install -m 0644 LICENSE NOTICE "$ROOT/usr/share/doc/intel-graphics-assistant/"
 install -m 0644 "$(go env GOROOT)/LICENSE" "$ROOT/usr/share/doc/intel-graphics-assistant/GO-LICENSE"
 if [ -f "$(go env GOROOT)/PATENTS" ]; then install -m 0644 "$(go env GOROOT)/PATENTS" "$ROOT/usr/share/doc/intel-graphics-assistant/GO-PATENTS"; fi
+DOC="$ROOT/usr/share/doc/intel-graphics-assistant"
+install -D -m 0644 packaging/deb/org.linuxgraphicsassistant.policy "$ROOT/usr/share/polkit-1/actions/org.linuxgraphicsassistant.policy"
+install -m 0644 packaging/deb/copyright "$DOC/copyright"
+install -m 0644 ACKNOWLEDGEMENTS.md "$DOC/ACKNOWLEDGEMENTS.md"
+install -m 0644 docs/legal/*.md "$DOC/"
+GOROOT=$(go env GOROOT)
+# Preserve available toolchain notices with original paths. This inventory is
+# deliberately broader than the linked packages; it is not a legal attestation.
+for folder in "$GOROOT/src/vendor" "$GOROOT/src/crypto" "$GOROOT/src/internal"; do
+    [ -d "$folder" ] || continue
+    find "$folder" -type f \( -iname 'license*' -o -iname 'copyright*' -o -iname 'notice*' -o -iname 'patents*' -o -iname 'copying*' \) -print | while IFS= read -r notice; do
+        rel=${notice#"$GOROOT/"}
+        install -D -m 0644 "$notice" "$DOC/go-notices/$rel"
+    done
+done
 sed -e "s/@VERSION@/$DEB_VERSION/g" packaging/deb/control.in > "$ROOT/DEBIAN/control"
 DEB="intel-graphics-assistant_${DEB_VERSION}_amd64.deb"
 dpkg-deb --root-owner-group --build "$ROOT" "$WORK/$DEB"
