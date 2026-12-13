@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	hw "graphicsmanager.local/community/internal/adapters/outbound/hardware"
 	"graphicsmanager.local/community/internal/domain/aptplan"
 	domain "graphicsmanager.local/community/internal/domain/updates"
 	"os"
@@ -26,6 +27,7 @@ type Report struct {
 	AdminAuthorized                           bool
 	GPUs                                      []GPU
 	System                                    SystemInfo
+	Displays                                  []hw.Display
 	ScannedAt                                 string
 	Packages                                  map[string]string
 	Warnings                                  []string
@@ -258,7 +260,7 @@ func (m *Application) preflight(r Request) error {
 	return nil
 }
 func (m *Application) do(r Request) error {
-	if product == "manager" && !in([]string{"scan", "check-updates", "open-installer", "graphics", "compute", "media", "video", "restore-compute", "restore-media", "launch", "open-font", "open-power"}, r.Action) {
+	if product == "manager" && !in([]string{"scan", "check-updates", "open-installer", "graphics", "compute", "media", "video", "restore-compute", "restore-media", "launch", "open-font", "open-power", "open-display", "oneapi"}, r.Action) {
 		return errors.New("Abre el asistente de actualizaciones independiente.")
 	}
 	if product == "installer" && !in([]string{"scan", "check-updates", "plan", "install", "reboot", "authorize"}, r.Action) {
@@ -340,6 +342,10 @@ func (m *Application) do(r Request) error {
 		return m.restore("compute")
 	case "restore-media":
 		return m.restore("media")
+	case "oneapi":
+		return m.oneAPITest(r.App)
+	case "open-display":
+		return openDesktopSettings("display")
 	case "open-font":
 		return openDesktopSettings("font")
 	case "open-power":

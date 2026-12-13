@@ -34,6 +34,10 @@ func updateComponents(db map[string]string) []domain.Component {
 			if exists(compute + "/usr") {
 				row.Local = catalog.ComputeVersion
 			}
+		case "levelzero":
+			if read(home+"/.local/opt/intel-level-zero/1.36.0/.validated") == "bf1b5e53442cbc062ef1805da0bb5b67e730e779cec8e3a9092e12c734fc726c" && findFile(home+"/.local/opt/intel-level-zero/1.36.0", "libze_loader.so.1") != "" {
+				row.Local = "1.36.0"
+			}
 		case "media":
 			if exists(media + "/lib/dri/iHD_drv_video.so") {
 				row.Local = catalog.MediaVersion

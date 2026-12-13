@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"graphicsmanager.local/community/internal/adapters/outbound/desktop"
+	hw "graphicsmanager.local/community/internal/adapters/outbound/hardware"
 	"graphicsmanager.local/community/internal/catalog"
 	"graphicsmanager.local/community/internal/platform"
 	"os"
@@ -31,7 +32,9 @@ func installed() map[string]string {
 }
 
 type GPU struct {
-	VulkanAPI, OpenGLAPI                                 string
+	VRAMFree, VRAMUsed, VRAMPhysical                     string
+	XeCores                                              int
+	VulkanAPI, OpenGLAPI, OpenCLAPI                      string
 	Name, ID, PCI, Node, Driver, VRAM, Temperature, Link string
 	Vendor, Revision, Subsystem, SubsystemVendor, Kind   string
 	Clock                                                *float64
@@ -156,8 +159,13 @@ func (m *Application) scan() {
 		}
 	}
 	system := systemInfo()
+	var displays []hw.Display
+	if product == "manager" {
+		displays = hw.Displays()
+	}
 	m.mu.Lock()
 	m.r.System = system
+	m.r.Displays = displays
 	m.r.Updates = updates.WithPreviousUpstream(m.r.Updates)
 	m.r.PackageVersion = db["intel-graphics-assistant:amd64"]
 	m.r.ScannedAt = time.Now().Format(time.RFC3339)

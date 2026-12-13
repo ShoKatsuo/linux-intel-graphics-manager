@@ -28,7 +28,7 @@ func selectDeepinModule(output, kind string) string {
 	for _, line := range strings.Split(output, "\n") {
 		for _, field := range strings.Fields(line) {
 			field = strings.Trim(field, "\"',:")
-			if !strings.HasPrefix(field, "personalization") && !strings.HasPrefix(field, "power") {
+			if !strings.HasPrefix(field, "personalization") && !strings.HasPrefix(field, "power") && !strings.HasPrefix(field, "display") {
 				continue
 			}
 			if strings.ContainsAny(field, ";|&<>`$\\") {
@@ -41,6 +41,9 @@ func selectDeepinModule(output, kind string) string {
 				if field == "personalization" {
 					fallback = field
 				}
+			}
+			if kind == "display" && field == "display" {
+				return field
 			}
 			if kind == "power" && field == "power" {
 				return field

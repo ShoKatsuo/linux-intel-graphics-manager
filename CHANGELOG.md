@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0-alpha.10
+
+- Query Xe local memory through the Linux DRM UAPI; distinguish hardware specifications and privileged usage accounting.
+- Add editable application profiles, display inventory, local video preview and visual diagnostics.
+- Add native Blender oneAPI device enumeration using a bounded application port and local runtime.
+- Remove Windows-only API fields and improve license layout.
+
 ## 0.5.0-alpha.9
 
 - Extract driver discovery into hexagonal domain, use case and outbound adapters; move APT planning rules to the domain.

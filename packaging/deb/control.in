@@ -5,7 +5,7 @@ Priority: optional
 Architecture: amd64
 Maintainer: Linux Graphics Assistant contributors
 Depends: apt, dpkg, libgtk-3-0, libwebkit2gtk-4.1-0, polkitd | policykit-1
-Recommends: libnotify-bin
+Recommends: libnotify-bin, vulkan-tools, mesa-utils, clinfo
 Description: Community assistant for Intel graphics (development preview)
  Installs a graphical diagnostic and update planning assistant. The manager
  is included as a separate executable, updated by the same package.

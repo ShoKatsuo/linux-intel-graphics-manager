@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"graphicsmanager.local/community/internal/adapters/outbound/desktop"
 	"graphicsmanager.local/community/internal/presentation"
 	"io"
 	"net/http"
@@ -37,6 +38,11 @@ func (m *Application) serve(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(m.r)
 		return
 	}
+	if r.Method == "GET" && p == "apps" && product == "manager" {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(desktop.DiscoverApps(home))
+		return
+	}
 	if r.Method == "GET" && p == "metrics" && product == "manager" {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(currentMetrics())
@@ -56,7 +62,7 @@ func (m *Application) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Forbidden", 403)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	r.Body = http.MaxBytesReader(w, r.Body, 32768)
 	switch p {
 	case "preferences":
 		if product != "manager" {

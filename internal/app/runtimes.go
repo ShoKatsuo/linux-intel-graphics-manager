@@ -44,7 +44,14 @@ func localEnv(kind string) ([]string, error) {
 		if er := os.WriteFile(v+"/intel.icd", []byte(icd+"\n"), 0600); er != nil {
 			return nil, er
 		}
-		return append(e, "LD_LIBRARY_PATH="+strings.Join(ls, ":"), "ZE_ENABLE_ALT_DRIVERS="+d, "OCL_ICD_VENDORS="+v), nil
+		// The standalone Blender repair only publishes a loader after Cycles enumerates a device.
+		loaderRoot := filepath.Join(home, ".local/opt/intel-level-zero/1.36.0")
+		if read(filepath.Join(loaderRoot, ".validated")) == "bf1b5e53442cbc062ef1805da0bb5b67e730e779cec8e3a9092e12c734fc726c" {
+			if loader := findFile(loaderRoot, "libze_loader.so.1"); loader != "" {
+				ls = append([]string{filepath.Dir(loader)}, ls...)
+			}
+		}
+		return append(e, "LD_LIBRARY_PATH="+strings.Join(ls, ":"), "ZE_ENABLE_ALT_DRIVERS="+d, "ZEL_ALT_DRIVERS="+d, "OCL_ICD_VENDORS="+v), nil
 	}
 	return e, nil
 }

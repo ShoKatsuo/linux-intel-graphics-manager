@@ -1,6 +1,7 @@
 package app
 
 import (
+	hw "graphicsmanager.local/community/internal/adapters/outbound/hardware"
 	"io"
 	"os"
 	"path/filepath"
@@ -48,6 +49,7 @@ func scaled(v *float64, factor float64) *float64 {
 }
 func gpuClock(device string) *float64 {
 	paths := glob(device + "/tile*/gt*/freq0/act_freq")
+	paths = append(paths, glob(device+"/drm/card*/gt/gt*/rps_act_freq_mhz")...)
 	paths = append(paths, glob(device+"/drm/card*/gt_act_freq_mhz")...)
 	return numberAt(paths...)
 }
@@ -59,16 +61,36 @@ func gpuDetails(g *GPU, device string) {
 	g.Clock = gpuClock(device)
 	if g.ID == "0xe20b" {
 		g.Kind = "Dedicados"
+		g.XeCores = 20
+		g.VRAMPhysical = "12 GB"
 	} else if g.ID == "0xa780" || g.ID == "0xa7a0" {
 		g.Kind = "Integrados"
 	}
 	if g.ID == "0xa7a0" {
 		g.Name = "Intel Iris Xe Graphics"
 	}
+	if g.Driver == "xe" {
+		if m, e := hw.ReadXeMemory(g.Node); e == nil {
+			g.VRAM = gib(m.Total)
+			if hw.CanReadXeUsage() {
+				g.VRAMUsed = gib(m.Used)
+				if f, ok := m.Free(); ok {
+					g.VRAMFree = gib(f)
+				}
+			}
+			return
+		}
+	}
 	if v := numberAt(device + "/mem_info_vram_total"); v != nil {
 		g.VRAM = strconv.FormatFloat(*v/(1<<30), 'f', 1, 64) + " GiB"
+		if u := numberAt(device + "/mem_info_vram_used"); u != nil && *u <= *v {
+			g.VRAMUsed = gib(uint64(*u))
+			g.VRAMFree = gib(uint64(*v - *u))
+		}
 	}
 }
+
+func gib(n uint64) string { return strconv.FormatFloat(float64(n)/(1<<30), 'f', 1, 64) + " GiB" }
 
 type gpuMetrics struct{ Clock, Power, Voltage, Temperature, Memory *float64 }
 type metricsReport struct {
@@ -88,6 +110,12 @@ func currentMetrics() metricsReport {
 			continue
 		}
 		g := gpuMetrics{Clock: gpuClock(d), Memory: scaled(numberAt(d+"/mem_info_vram_used"), 1<<30)}
+		if driver, _ := filepath.EvalSymlinks(d + "/driver"); filepath.Base(driver) == "xe" {
+			if m, e := hw.ReadXeMemory("/dev/dri/" + filepath.Base(p)); e == nil && hw.CanReadXeUsage() {
+				n := float64(m.Used) / (1 << 30)
+				g.Memory = &n
+			}
+		}
 		for _, h := range glob(d + "/hwmon/hwmon*") {
 			if g.Power == nil {
 				g.Power = scaled(numberAt(h+"/power1_average", h+"/power1_input"), 1e6)
@@ -160,6 +188,7 @@ func legalDocuments(docRoot, systemRoot string) map[string][]legalDocument {
 			return nil
 		})
 	}
+	add("drivers", "Level Zero Loader local", "https://github.com/oneapi-src/level-zero/releases/tag/v1.36.0", "Original package copyright / licenses", filepath.Join(home, ".local/opt/intel-level-zero/1.36.0/usr/share/doc/libze1/copyright"))
 	add("third-party", "Inventario de dependencias (preliminar)", "", "", filepath.Join(docRoot, "dependency-inventory.md"))
 	return result
 }

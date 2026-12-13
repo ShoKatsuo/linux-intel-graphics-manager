@@ -75,12 +75,51 @@ func inspectGraphicsAPIs(gs []GPU) {
 		return
 	}
 	vulkan := probeOutput(baseEnv(), "vulkaninfo", "--summary")
+	cl := probeOutput(baseEnv(), "clinfo", "--raw")
+	if env, e := localEnv("compute"); e == nil {
+		if out := probeOutput(env, "clinfo", "--raw"); out != "" {
+			cl = out
+		}
+	}
 	for i := range gs {
 		g := &gs[i]
 		g.VulkanAPI = parseVulkanAPI(vulkan, g.ID)
+		g.OpenCLAPI = parseOpenCLAPI(cl, g.ID)
 		if g.PCI != "" {
 			env := append(baseEnv(), "DRI_PRIME=pci-"+strings.NewReplacer(":", "_", ".", "_").Replace(g.PCI))
 			g.OpenGLAPI = parseOpenGLAPI(probeOutput(env, "glxinfo", "-B"), g.ID)
 		}
 	}
+}
+
+// Only associate OpenCL data with a GPU if the device identifier is present.
+func parseOpenCLAPI(output, id string) string {
+	names := map[string]bool{}
+	versions := map[string]string{}
+	for _, l := range strings.Split(output, "\n") {
+		for _, property := range []string{"CL_DEVICE_NAME", "CL_DEVICE_VERSION"} {
+			key, value, ok := strings.Cut(l, property)
+			if !ok {
+				continue
+			}
+			key = strings.TrimSpace(key)
+			value = strings.TrimSpace(value)
+			if key == "" {
+				continue
+			}
+			if property == "CL_DEVICE_NAME" && strings.Contains(strings.ToLower(value), strings.ToLower(id)) {
+				names[key] = true
+			}
+			f := strings.Fields(value)
+			if property == "CL_DEVICE_VERSION" && len(f) >= 2 && f[0] == "OpenCL" {
+				versions[key] = f[1]
+			}
+		}
+	}
+	for key := range names {
+		if versions[key] != "" {
+			return versions[key]
+		}
+	}
+	return ""
 }

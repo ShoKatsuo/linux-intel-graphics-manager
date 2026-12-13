@@ -13,6 +13,7 @@ fi
 for source in internal/presentation/assets/*/*.js; do
     node --check "$source"
 done
+bash -n scripts/blender-oneapi.sh
 go vet ./...
 if ! go test -count=1 -json -covermode=atomic -coverpkg=./internal/... -coverprofile="$OUT/coverage.out" ./... > "$OUT/tests.json"; then
     cat "$OUT/tests.json" >&2

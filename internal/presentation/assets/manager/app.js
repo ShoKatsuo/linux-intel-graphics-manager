@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const dlg = $('confirm');
 let busy = false, sending = false, reading = false, ended = false;
-let lastPrompt = '', gpuKey = '', hardwareKey = '', currentPage = 'home', report = {}, operationPage = '', operationAction = '';
+let lastPrompt = '', gpuKey = '', hardwareKey = '', currentPage = 'home', report = {}, operationAction = '';
 function page(value) {
     currentPage = value;
     document.querySelectorAll('.page').forEach(x => x.classList.toggle('hidden', x.id !== value));
@@ -12,7 +12,7 @@ function page(value) {
     showOperation();
 }
 function showOperation() {
-    $('operation').classList.toggle('hidden', !operationAction || (!busy && operationPage !== currentPage));
+    $('operation').classList.toggle('hidden', !operationAction);
 }
 function text(id, value) { $(id).textContent = tr(value || ''); }
 function tn(tag, value, cls) { const node = document.createElement(tag); node.textContent = tr(value); if (cls) node.className = cls; return node; }
@@ -26,15 +26,14 @@ function buttons() {
 }
 async function action(name) {
     if (busy || sending) return;
-    operationPage = currentPage;
     operationAction = name;
     sending = true;
     busy = true;
-    text('status', 'Trabajando…');
+    text('status', 'Trabajando…'); renderResult({Busy:true});
     text('log', '');
     buttons(); showOperation();
     try { await post('action',req(name)); }
-    catch (error) { busy = false; text('status', error.message); }
+    catch (error) { busy = false; text('status', error.message); renderResult({Error:error.message}); }
     finally { sending = false; buttons(); await refresh(); }
 }
 function settingsTab(value) {
@@ -72,8 +71,8 @@ function renderHardware(r) {
     const g=$('gpus'), gpuDetails=$('systemGPU'); const opened=new Map([...gpuDetails.children].map(card=>[card.dataset.pci,[...card.querySelectorAll('details')].map(d=>d.open)])); g.replaceChildren(); gpuDetails.replaceChildren();
     for (const gpu of gs) {
         const card=tn('div','','card'); card.classList.add('device-card'); const head=tn('div','','device-heading'), title=tn('div',''); title.append(tn('span','GPU','kicker'),tn('h2',gpu.Name),tn('small',[gpu.VRAM,gpu.Kind].filter(Boolean).join(' · '))); head.append(title,tn('span','GPU','device-symbol gpu-symbol')); card.append(head);
-        card.append(detailsBlock('Información de hardware', [['Nombre del producto',gpu.Name],['Tipo de gráficos',gpu.Kind],['Xe-Cores',null],['Reloj de gráficos',gpu.Clock==null?null:gpu.Clock+' MHz'],['Identificación del proveedor',gpu.Vendor],['ID del dispositivo',gpu.ID],['Revisión',gpu.Revision],['ID de subsistema',gpu.Subsystem],['ID de fabricante de subsistema',gpu.SubsystemVendor],['Memoria de vídeo utilizable',gpu.VRAM],['PCI',gpu.PCI],['Nodo DRM',gpu.Node],['Controlador del kernel',gpu.Driver],['Interconexión PCIe (nodo)',gpu.Link]]));
-        card.append(detailsBlock('Información de software', [['Versión de Graphics Software',document.body.dataset.version],['Versión de controlador de gráficos (Mesa)',packages.Mesa],['Versión de API D3D','No aplica en Linux nativo'],['Versión del modelo de sombreador','No aplica en Linux nativo'],['Versión de la API Vulkan',gpu.VulkanAPI],['Versión de la API OpenGL',gpu.OpenGLAPI],['Versión de la API OpenCL',null],['Vulkan Loader',packages['Vulkan Loader']],['Intel Compute Runtime',packages['Compute local']],['Intel Media Driver',packages['Media local']]]));
+        card.append(detailsBlock('Información de hardware', [['Nombre del producto',gpu.Name],['Tipo de gráficos',gpu.Kind],['Xe-Cores (especificación)',gpu.XeCores||null],['Reloj de gráficos',gpu.Clock==null?null:gpu.Clock+' MHz'],['Identificación del proveedor',gpu.Vendor],['ID del dispositivo',gpu.ID],['Revisión',gpu.Revision],['ID de subsistema',gpu.Subsystem],['ID de fabricante de subsistema',gpu.SubsystemVendor],['VRAM física (especificación)',gpu.VRAMPhysical],['Memoria de vídeo utilizable',gpu.VRAM],['VRAM usada (estimación)',gpu.VRAMUsed],['VRAM disponible (estimación)',gpu.VRAMFree],['PCI',gpu.PCI],['Nodo DRM',gpu.Node],['Controlador del kernel',gpu.Driver],['Interconexión PCIe (nodo)',gpu.Link]]));
+        card.append(detailsBlock('Información de software', [['Versión de Graphics Software',document.body.dataset.version],['Versión de controlador de gráficos (Mesa)',packages.Mesa],['Versión de la API Vulkan',gpu.VulkanAPI],['Versión de la API OpenGL',gpu.OpenGLAPI],['Versión de la API OpenCL',gpu.OpenCLAPI],['Vulkan Loader (paquete)',packages['Vulkan Loader']],['Intel Compute Runtime',packages['Compute local']],['Intel Media Driver',packages['Media local']]]));
         card.dataset.pci=gpu.PCI; (opened.get(gpu.PCI)||[]).forEach((value,index)=>{card.querySelectorAll('details')[index].open=value;}); gpuDetails.append(card);
         const row=deviceRow('GPU',gpu.Name,[gpu.VRAM,gpu.Kind,gpu.Driver].filter(Boolean).join(' · ')); row.onclick=()=>openSystem(card); g.append(row);
     }
@@ -109,7 +108,7 @@ function update(r) {
         lastPrompt = r.Prompt; text('prompt',r.Prompt);
         if (!dlg.open) dlg.showModal(); $('yes').disabled = false; $('no').disabled = false;
     } else if (!r.Prompt) { lastPrompt = ''; if (dlg.open) dlg.close(); }
-    buttons(); showOperation(); updateNotifications(); syncMetricGPU();
+    buttons(); showOperation(); updateNotifications(); syncMetricGPU(); renderDisplays(r); if(operationAction && r.LastAction===operationAction) renderResult(r);
 }
 async function refresh() {
     if (ended || reading || sending) return;
@@ -139,9 +138,9 @@ function saveSettings() {
     const value = {...preferences,language:$('language').value,theme:$('theme').value};
     saveChain = saveChain.then(()=>post('preferences',value)).then(()=>{$('settingsError').classList.add('hidden');}).catch(()=>{text('settingsError','No se pudieron guardar las preferencias.');$('settingsError').classList.remove('hidden');});
 }
-$('resetPrefs').onclick=()=>{if(!window.confirm(tr('¿Restablecer todas las preferencias?')))return;preferences=defaultPreferences();$('language').value='auto';$('theme').value='auto';applyPreferences();setLanguage('auto');navLabels();applyTheme();if ('Busy' in report)update(report);saveSettings();};
+$('resetPrefs').onclick=()=>{if(!window.confirm(tr('¿Restablecer todas las preferencias?')))return;const profiles=preferences.profiles;preferences=defaultPreferences();preferences.profiles=profiles;$('language').value='auto';$('theme').value='auto';applyPreferences(); renderProfiles();setLanguage('auto');navLabels();applyTheme();if ('Busy' in report)update(report);saveSettings();};
 $('theme').onchange = ()=>{applyTheme();saveSettings();};
-$('language').onchange = ()=>{setLanguage($('language').value); navLabels(); applyPreferences(); if ('Busy' in report) {lastPrompt='';update(report);} saveSettings();};
+$('language').onchange = ()=>{setLanguage($('language').value); navLabels(); applyPreferences(); renderProfiles(); if ('Busy' in report) {lastPrompt='';update(report);} saveSettings();};
 async function init() {
     translateStatic();
     $('theme').disabled=true; $('language').disabled=true;
@@ -151,17 +150,17 @@ async function init() {
         const prefs=await response.json(); preferences={...defaultPreferences(),...prefs}; $('language').value=prefs.language; $('theme').value=prefs.theme;
     } catch (error) { $('language').value='auto'; $('theme').value='auto'; }
     setLanguage($('language').value); navLabels(); applyTheme(); $('theme').disabled=false; $('language').disabled=false;
-    applyPreferences(); if(preferences.hideMenu&1) page('settings'); await refresh(); setInterval(refresh,900); setInterval(sampleMetrics,1000);
+    applyPreferences(); renderProfiles(); if(preferences.hideMenu&1) page('settings'); await refresh(); setInterval(refresh,900); setInterval(sampleMetrics,1000);
 }
 window.addEventListener('pagehide',event=>{ended=true;if(!event.persisted)fetch('window-closed',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',keepalive:true}).catch(()=>{});});
-function defaultPreferences(){return {hideMenu:0,tray:false,muteNotifications:false,updateMode:'notification',dismissed:''};}
+function defaultPreferences(){return {hideMenu:0,tray:false,muteNotifications:false,updateMode:'notification',dismissed:'',profiles:[]};}
 let preferences=defaultPreferences();
 const menuKeys=['home','profiles','graphics','display','tests','video','notifications'];
 const menuLabels=['Inicio/Controladores','Perfiles','Gráficos','Pantalla','Rendimiento','Vídeo','Notificaciones'];
 function applyPreferences(){
     $('tray').checked=preferences.tray; $('notificationsEnabled').checked=!preferences.muteNotifications; $('updateMode').value=preferences.updateMode||'notification';
     $('menuPrefs').replaceChildren();
-    menuKeys.forEach((key,index)=>{const nav=document.querySelector(`nav [data-page="${key}"]`);nav.classList.toggle('hidden',!!(preferences.hideMenu&(1<<index))); const row=tn('div','','pref-row'); const title=tn('span',menuLabels[index]);const label=tn('label','','switch');const input=document.createElement('input');input.type='checkbox';input.checked=!(preferences.hideMenu&(1<<index));input.setAttribute('aria-label',tr(menuLabels[index]));input.onchange=()=>{preferences.hideMenu=input.checked?preferences.hideMenu&~(1<<index):preferences.hideMenu|(1<<index);applyPreferences();saveSettings();};label.append(input,tn('span',''));row.append(title,label);$('menuPrefs').append(row);});
+    menuKeys.forEach((key,index)=>{const nav=document.querySelector(`nav [data-page="${key}"]`);nav.classList.toggle('hidden',!!(preferences.hideMenu&(1<<index))); const row=tn('div','','pref-row'); const title=tn('span',menuLabels[index]);const label=tn('label','','switch');const input=document.createElement('input');input.type='checkbox';input.checked=!(preferences.hideMenu&(1<<index));input.setAttribute('aria-label',tr(menuLabels[index]));input.onchange=()=>{preferences.hideMenu=input.checked?preferences.hideMenu&~(1<<index):preferences.hideMenu|(1<<index);applyPreferences(); renderProfiles();saveSettings();};label.append(input,tn('span',''));row.append(title,label);$('menuPrefs').append(row);});
     updateNotifications();
 }
 $('tray').onchange=()=>{preferences.tray=$('tray').checked;saveSettings();};
@@ -185,7 +184,7 @@ const legal=$('legalDialog');$('closeLegal').onclick=()=>legal.close();
 const legalTitles={project:'Contrato de licencia de software',drivers:'Controladores y componentes gráficos','third-party':'Licencias de software de terceros'};
 document.querySelectorAll('[data-legal]').forEach(button=>button.onclick=async()=>{
     const group=button.dataset.legal; text('legalTitle',legalTitles[group]); const root=$('legalContent');root.replaceChildren(tn('p','Cargando…'));legal.showModal();root.scrollTop=0;
-    try{const response=await fetch('licenses');if(!response.ok)throw Error('licenses');const documents=(await response.json())[group]||[];root.replaceChildren();for(const entry of documents){const article=tn('article','','license-entry');article.append(tn('h3',entry.Name));if(entry.Homepage)article.append(tn('p','Homepage: '+entry.Homepage));if(entry.License)article.append(tn('p',entry.License));const body=document.createElement('pre');body.textContent=entry.Text;article.append(body);root.append(article);}if(!documents.length)root.append(tn('p','No se encontraron avisos locales para este grupo.'));}catch(error){root.replaceChildren(tn('p','No se pudieron leer las licencias instaladas.'));}
+    try{const response=await fetch('licenses');if(!response.ok)throw Error('licenses');const documents=(await response.json())[group]||[];root.replaceChildren();for(const entry of documents){const article=tn('article','','license-entry');article.append(tn('h3',entry.Name));if(entry.Homepage)article.append(tn('p','Homepage: '+entry.Homepage));if(entry.License)article.append(tn('p',entry.License));const body=tn('div','','license-text'); for(const block of entry.Text.split(/\r?\n[ \t]*\r?\n/)){if(!block.trim())continue;const structured=/^(?:\s{2,}|Copyright|SPDX|Files:|License:|Homepage:|[-*]\s|\d+\.)/m.test(block);const paragraph=tn('div','','license-paragraph');paragraph.textContent=structured?block:block.replace(/\r?\n[ \t]*/g,' ');if(structured)paragraph.classList.add('structured');body.append(paragraph);}article.append(body);root.append(article);}if(!documents.length)root.append(tn('p','No se encontraron avisos locales para este grupo.'));}catch(error){root.replaceChildren(tn('p','No se pudieron leer las licencias instaladas.'));}
 });
 const metricDefinitions=[['fps','FPS mostrados','FPS'],['p99','FPS mostrados (percentil 99)','FPS'],['utilization','Utilización de la GPU','%'],['clock','Frecuencia de la GPU','MHz'],['voltage','Voltaje de la GPU','V'],['power','Potencia de la GPU','W'],['memory','VRAM usada','GiB'],['cpu','Uso de la CPU','%'],['render','Cálculo/renderizado','%']];
 const metricHistory=new Map();let previousCPU=null,metricsBusy=false,metricGPUKey='';const selectedMetrics=new Set(metricDefinitions.map(x=>x[0]));
@@ -196,4 +195,26 @@ function drawMetrics(){const grid=$('metricGrid');grid.replaceChildren();for(con
 async function sampleMetrics(){if(currentPage!=='tests'||metricsBusy||ended)return;metricsBusy=true;try{const response=await fetch('metrics',{cache:'no-store'});if(!response.ok)throw Error('metrics');const result=await response.json(),gpu=result.GPUs[$('metricGPU').value]||{},cpu=result.CPU;let cpuUsage=null;if(previousCPU&&cpu.Total>previousCPU.Total&&cpu.Idle>=previousCPU.Idle){const delta=cpu.Total-previousCPU.Total, idle=cpu.Idle-previousCPU.Idle;if(idle<=delta)cpuUsage=100*(1-idle/delta);}previousCPU=cpu;const values={clock:gpu.Clock,voltage:gpu.Voltage,power:gpu.Power,memory:gpu.Memory,cpu:cpuUsage};for(const [key] of metricDefinitions){const history=metricHistory.get(key)||[];history.push(values[key]??null);if(history.length>60)history.shift();metricHistory.set(key,history);}drawMetrics();}catch(error){$('metricsNotice').textContent=tr('No se pudieron leer las métricas del sistema.');}finally{metricsBusy=false;}}
 function chooseMetrics(){const root=$('metricChoices');root.replaceChildren();for(const [key,label] of metricDefinitions){const row=tn('label','','pref-row');const input=document.createElement('input');input.type='checkbox';input.checked=selectedMetrics.has(key);input.onchange=()=>{if(input.checked)selectedMetrics.add(key);else selectedMetrics.delete(key);drawMetrics();};row.append(tn('span',label),input);root.append(row);}$('metricDialog').showModal();}
 $('selectMetrics').onclick=chooseMetrics;$('metricOptions').onclick=chooseMetrics;$('closeMetric').onclick=()=>$('metricDialog').close();$('gridMetrics').onclick=()=>$('metricGrid').classList.remove('list');$('listMetrics').onclick=()=>$('metricGrid').classList.add('list');drawMetrics();
+const profileCards=$('profileCards'); let activeProfile=-1, profileList=false, selectedDisplay='', lastResultState='';
+function renderProfiles(){
+    const list=(preferences.profiles||[]).map((entry,index)=>({entry,index})); const q=$('profileSearch').value.toLowerCase(), filter=$('profileFilter').value;
+    const rows=list.filter(({entry})=>(filter==='all'||entry.mode===filter)&&entry.name.toLowerCase().includes(q)); rows.sort((a,b)=>a.entry.name.localeCompare(b.entry.name)*($('profileOrder').value==='za'?-1:1));
+    profileCards.replaceChildren();profileCards.classList.toggle('list',profileList);
+    for(const {entry,index} of rows){const card=tn('button','','card profile-tile');card.type='button';const symbol=tn('span',entry.name.slice(0,2).toUpperCase(),'profile-symbol');card.append(symbol,tn('b',entry.name),tn('small',entry.mode));card.onclick=()=>editProfile(index);profileCards.append(card);}
+    if(!rows.length)profileCards.append(tn('p','No hay perfiles que coincidan. Agrega una aplicación para comenzar.','muted'));
+}
+function editProfile(index){activeProfile=index;const entry=(preferences.profiles||[])[index]||{};$('profileEditor').classList.remove('hidden');text('profileError','');$('profileName').value=entry.name||'';$('app').value=entry.path||'';$('profile').value=entry.mode||'system';$('gpu').value=entry.gpu||'auto';$('deleteProfile').classList.toggle('hidden',index<0);$('profileName').focus();}
+$('addProfile').onclick=()=>editProfile(-1);$('closeProfile').onclick=()=>$('profileEditor').classList.add('hidden');let discovered=[];
+function drawDiscovered(){const root=$('discoveredApps'),q=$('discoverySearch').value.toLowerCase();root.replaceChildren();for(const item of discovered.filter(a=>a.Name.toLowerCase().includes(q))){const b=tn('button',item.Name,'card discovery-entry');b.onclick=()=>{$('appDiscovery').close();editProfile(-1);$('profileName').value=item.Name;$('app').value=item.Path;if(item.Name.toLowerCase().includes('blender'))$('profile').value='compute';};root.append(b);}if(!root.children.length)root.append(tn('p','No se encontraron aplicaciones nativas compatibles.','muted'));}
+$('findApps').onclick=async()=>{$('appDiscovery').showModal();$('discoveredApps').replaceChildren(tn('p','Cargando…'));try{const res=await fetch('apps',{cache:'no-store'});if(!res.ok)throw Error('apps');discovered=await res.json();drawDiscovered();}catch(error){$('discoveredApps').replaceChildren(tn('p','No se pudo consultar el menú de aplicaciones.'));}};
+$('discoverySearch').oninput=drawDiscovered;$('closeDiscovery').onclick=()=>$('appDiscovery').close();
+$('deleteProfile').onclick=()=>{if(activeProfile<0)return;const list=[...(preferences.profiles||[])];list.splice(activeProfile,1);preferences.profiles=list;saveSettings();renderProfiles();$('profileEditor').classList.add('hidden');};
+$('profileSearch').oninput=renderProfiles;$('profileFilter').onchange=renderProfiles;$('profileOrder').onchange=renderProfiles;$('profilesGrid').onclick=()=>{profileList=false;renderProfiles();};$('profilesList').onclick=()=>{profileList=true;renderProfiles();};
+$('saveProfile').onclick=()=>{const entry={name:$('profileName').value.trim(),path:$('app').value.trim(),mode:$('profile').value,gpu:$('gpu').value||'auto'};if(!entry.name||!entry.path.startsWith('/')){text('profileError','Indica un nombre y una ruta absoluta.');return;}const list=[...(preferences.profiles||[])];if(activeProfile<0){if(list.length>=20){text('profileError','Máximo de 20 perfiles.');return;}list.push(entry);}else list[activeProfile]=entry;preferences.profiles=list;saveSettings();renderProfiles();$('profileEditor').classList.add('hidden');};
+function renderDisplays(r){const list=r.Displays||[];if(!list.some(d=>d.Name===selectedDisplay))selectedDisplay=list[0]?.Name||'';const choices=$('displayChoices');choices.replaceChildren();for(const d of list){const b=tn('button',d.Name);b.classList.toggle('primary',d.Name===selectedDisplay);b.onclick=()=>{selectedDisplay=d.Name;renderDisplays(r);};choices.append(b);}const d=list.find(x=>x.Name===selectedDisplay);detailRows($('displayInfo'),d?[['Conector',d.Name],['Resolución',d.Resolution],['Tipo',d.Internal?'Interna':'Externa']]:[['Pantalla','No detectada mediante XRandR']]);$('displayPower').classList.toggle('hidden',!d?.Internal||!(r.System?.Batteries||[]).length);}
+$('resetGraphics').onclick=()=>{$('frameSync').selectedIndex=0;};
+function videoPreview(){const mode=$('videoPreviewMode').value;$('videoCustom').classList.toggle('hidden',mode!=='custom');const v=mode==='custom'?Number($('videoBrightness').value)/100:Number(mode);$('videoPreview').style.filter='brightness('+v+')';}
+$('videoPreviewMode').onchange=videoPreview;$('videoBrightness').oninput=videoPreview;$('resetVideo').onclick=()=>{$('videoPreviewMode').value='1';$('videoBrightness').value='100';videoPreview();};
+function renderResult(r){const icon=$('resultIcon');icon.className='result-icon '+(r.Busy?'running':r.Error?'failure':'complete');icon.textContent=r.Busy?'':r.Error?'!':'✓';text('resultCaption',r.Busy?'Prueba en curso':r.Error?'Prueba no completada. Consulta los detalles.':'Operación finalizada. Revisa los detalles si necesitas más información.');$('dismissResult').classList.toggle('hidden',!!r.Busy);const resultState=r.Busy?'running':r.Error?'failure':'complete';if(resultState!==lastResultState){lastResultState=resultState;requestAnimationFrame(()=>{if(operationAction)$('operation').scrollIntoView({block:'nearest'});});}}
+$('dismissResult').onclick=()=>{operationAction='';showOperation();};
 init();
