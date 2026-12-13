@@ -72,7 +72,7 @@ func TestIndependentGraphicsSoftwareNavigation(t *testing.T) {
 
 func TestInstallerFinalActionsAndLanguagePreview(t *testing.T) {
 	p := Page("installer", "test")
-	for _, expected := range []string{`show('reboot', stage === 3);`, `stage === 3 ? 'Salir' : 'Cancelar'`, `id="retryAuth"`, `id="protectionStatus"`, `value="qu"`, `value="pt"`, `value="zh-Hans"`, `id="translationNote"`, `Planned translations`} {
+	for _, expected := range []string{`show('reboot', stage === 3 &&`, `stage === 3 ? 'Salir' : 'Cancelar'`, `id="retryAuth"`, `id="protectionStatus"`, `value="qu"`, `value="pt"`, `value="zh-Hans"`, `id="translationNote"`, `Planned translations`} {
 		if !strings.Contains(p, expected) {
 			t.Fatal("missing", expected)
 		}
@@ -174,5 +174,14 @@ func TestManagerNativeHardwareAndDiagnostics(t *testing.T) {
 	}
 	if strings.Contains(strings.ToLower(p), "blender") || strings.Contains(p, `data-action="oneapi"`) {
 		t.Fatal("application-specific coupling")
+	}
+}
+
+func TestInstallerResultStates(t *testing.T) {
+	p := Page("installer", "test")
+	for _, expected := range []string{`id="reviewFinish"`, `function resultState`, `Actualización pendiente`, `Requiere atención`, `function finishSummary`} {
+		if !strings.Contains(p, expected) {
+			t.Fatal(expected)
+		}
 	}
 }

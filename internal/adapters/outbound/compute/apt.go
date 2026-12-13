@@ -147,11 +147,14 @@ func metadata(ctx context.Context, path string) (aptplan.Change, error) {
 		key  string
 		dest *string
 	}{{"Package", &c.Package}, {"Architecture", &c.Arch}, {"Version", &c.New}} {
-		o, e := run(ctx, "/usr/bin/dpkg-deb", "-f", path, f.key)
+		cmd := exec.CommandContext(ctx, "/usr/bin/dpkg-deb", "-f", path, f.key)
+		cmd.Env = systemEnv()
+		cmd.Dir = "/"
+		o, e := cmd.Output()
 		if e != nil {
-			return c, e
+			return c, fmt.Errorf("read %s: %w", f.key, e)
 		}
-		*f.dest = strings.TrimSpace(o)
+		*f.dest = strings.TrimSpace(string(o))
 	}
 	return c, nil
 }
@@ -181,8 +184,11 @@ func plan(ctx context.Context, source, dir string, assets ...catalog.Artifact) (
 				return p, errors.New("unverified archive: " + a.Name)
 			}
 			c, e := metadata(ctx, path)
-			if e != nil || c.Arch != "amd64" || a.Name != c.Package+"_"+c.New+"_"+c.Arch+".deb" {
-				return p, errors.New("invalid archive metadata: " + a.Name)
+			if e != nil {
+				return p, fmt.Errorf("invalid archive metadata: %s: %w", a.Name, e)
+			}
+			if !archiveMatches(a.Name, c) {
+				return p, fmt.Errorf("invalid archive metadata: %s (Package=%q, Version=%q, Architecture=%q)", a.Name, c.Package, c.New, c.Arch)
 			}
 			c.Old = installed[c.Package+":"+c.Arch]
 			if e = domain.Validate([]aptplan.Change{c}, AtLeast); e != nil {
@@ -255,7 +261,7 @@ func bundleNeeded(installed map[string]string, assets []catalog.Artifact) bool {
 			return true
 		}
 		old := installed[fields[0]+":"+fields[2]]
-		if old == "" || !AtLeast(old, fields[1]) {
+		if old == "" || (!AtLeast(old, fields[1]) && !archiveMatches(asset.Name, aptplan.Change{Package: fields[0], Arch: fields[2], New: old})) {
 			return true
 		}
 	}
@@ -359,6 +365,10 @@ func (a Adapter) Apply(_ context.Context, p usecase.Prepared) error {
 	c.Stdout = w
 	c.Stderr = w
 	if e := c.Run(); e != nil {
+		var exit *exec.ExitError
+		if errors.As(e, &exit) && exit.ExitCode() == 126 {
+			return usecase.ErrCancelled
+		}
 		return fmt.Errorf("compute package transaction failed: %w", e)
 	}
 	return nil

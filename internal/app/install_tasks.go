@@ -7,6 +7,8 @@ import (
 
 var errComponentCurrent = errors.New("No hay cambios de versión en los repositorios configurados")
 
+var errComponentUnavailable = errors.New("Hay una publicación nueva, pero aún no existe un paquete compatible disponible")
+
 var errComponentSkipped = errors.New("Componente omitido por el usuario")
 
 type installTask struct {
@@ -38,11 +40,15 @@ func (m *Application) runInstallTasks(tasks []installTask) error {
 		switch {
 		case errors.Is(err, errComponentCurrent):
 			result = "Sin cambios: no hay candidato superior compatible"
+		case errors.Is(err, errComponentUnavailable):
+			result = "Conservado: actualización pendiente de compatibilidad"
+			m.log(task.name + ": " + err.Error())
 		case errors.Is(err, errComponentSkipped):
 			result = "Omitido: instalación anterior conservada"
 			skipped = true
 		case err != nil:
 			result = "Detenido: " + err.Error()
+			m.log(task.name + ": " + err.Error())
 			failures = append(failures, fmt.Errorf("%s: %w", task.name, err))
 		}
 		m.mu.Lock()
@@ -51,7 +57,7 @@ func (m *Application) runInstallTasks(tasks []installTask) error {
 	}
 	m.log("Operación finalizada. Reinicio opcional; consulta los resultados por componente.")
 	if skipped {
-		failures = append(failures, errComponentSkipped)
+		m.log("Una o más operaciones fueron omitidas por el usuario.")
 	}
 	return errors.Join(failures...)
 }

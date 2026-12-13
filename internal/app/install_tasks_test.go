@@ -72,3 +72,11 @@ func TestArcMediaProfiles(t *testing.T) {
 		t.Fatal("AV1 encode regression accepted")
 	}
 }
+
+func TestUnavailableUpdateIsNotFailure(t *testing.T) {
+	m := &Application{}
+	err := m.runInstallTasks([]installTask{{"graphics", true, func() error { return errComponentUnavailable }}, {"media", true, func() error { return errComponentSkipped }}})
+	if err != nil || !strings.HasPrefix(m.r.Results["graphics"], "Conservado:") || !strings.HasPrefix(m.r.Results["media"], "Omitido:") {
+		t.Fatalf("%v: %+v", err, m.r.Results)
+	}
+}

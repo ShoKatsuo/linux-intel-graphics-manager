@@ -56,6 +56,7 @@ type Application struct {
 	logpath        string
 	closing        bool
 	windowClosedAt time.Time
+	preparedUntil  time.Time
 	window         *windowController
 }
 
@@ -108,7 +109,7 @@ func (m *Application) ask(s string) bool {
 	yes := false
 	select {
 	case yes = <-m.answer:
-	case <-time.After(3 * time.Minute):
+	case <-time.After(10 * time.Minute):
 		m.log("Confirmación caducada; operación cancelada.")
 	}
 	m.mu.Lock()
@@ -279,7 +280,7 @@ func (m *Application) do(r Request) error {
 			{"Intel Compute Runtime", r.Compute, func() error { return m.installNativeCompute() }},
 			{"Intel Media Driver", r.Media, func() error {
 				e := m.stack("media")
-				if e != nil && !errors.Is(e, errComponentCurrent) {
+				if e != nil && !errors.Is(e, errComponentCurrent) && !errors.Is(e, errComponentUnavailable) {
 					return e
 				}
 				if !m.nativeMediaOK() {

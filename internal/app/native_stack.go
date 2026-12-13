@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	adapter "graphicsmanager.local/community/internal/adapters/outbound/compute"
 	usecase "graphicsmanager.local/community/internal/application/compute"
 	"graphicsmanager.local/community/internal/catalog"
@@ -46,7 +47,7 @@ func (m *Application) stack(scope string) error {
 		for _, row := range rows {
 			relevant := (scope == "graphics" && (row.ID == "mesa" || row.ID == "vulkan")) || (scope == "media" && (row.ID == "media" || row.ID == "libva"))
 			if relevant && row.UpstreamStatus == "newer" {
-				return errors.New(row.Name + " " + row.Upstream + ": existe una publicación superior, pero no hay paquete compatible en los repositorios configurados. Se conserva la versión instalada.")
+				return fmt.Errorf("%w: %s %s. No hay candidato superior compatible en los repositorios configurados.", errComponentUnavailable, row.Name, row.Upstream)
 			}
 		}
 		m.log("Sin cambios en " + scope + ": no hay candidato superior compatible")

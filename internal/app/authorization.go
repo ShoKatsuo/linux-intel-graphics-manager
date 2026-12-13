@@ -6,9 +6,11 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const adminAction = "org.linuxgraphicsassistant.prepare"
+const preparationSession = 60 * time.Minute
 
 // Include the process start time and UID to avoid PID-reuse ambiguity.
 func polkitSubject(stat string, pid, uid int) (string, error) {
@@ -45,10 +47,15 @@ func checkAdmin(interactive bool) error {
 func (m *Application) setAuthorization(granted bool) {
 	status := "Se requiere autorización administrativa para instalar. Solicita autorización nuevamente."
 	if granted {
-		status = "Autorización administrativa concedida."
+		status = "Sesión de preparación autorizada. Los cambios del sistema requieren autorización propia."
 	}
 	m.mu.Lock()
 	m.r.AdminAuthorized = granted
+	if granted {
+		m.preparedUntil = time.Now().Add(preparationSession)
+	} else {
+		m.preparedUntil = time.Time{}
+	}
 	m.r.AdminStatus = status
 	m.mu.Unlock()
 	m.log(status)
@@ -64,16 +71,25 @@ func (m *Application) authorize() error {
 	return nil
 }
 
-// An initial authorization is necessary but never substitutes for a fresh check.
+// The preparation session is UI consent only. Every privileged transaction still
+// invokes the independently authorized, restricted Polkit helper.
 func (m *Application) requireAuthorization(check func(bool) error) error {
 	m.mu.Lock()
-	granted := m.r.AdminAuthorized
+	granted, until := m.r.AdminAuthorized, m.preparedUntil
 	m.mu.Unlock()
 	if !granted {
 		return errAdminRequired
 	}
-	if err := check(false); err != nil {
-		m.setAuthorization(false)
+	if time.Now().Before(until) {
+		return nil
+	}
+	// Renew interactively instead of silently ending a configured installation.
+	err := check(false)
+	if err != nil {
+		err = check(true)
+	}
+	m.setAuthorization(err == nil)
+	if err != nil {
 		return errAdminRequired
 	}
 	return nil

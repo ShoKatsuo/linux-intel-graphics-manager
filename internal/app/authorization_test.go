@@ -6,26 +6,33 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAuthorizationRequiredAndRevoked(t *testing.T) {
 	m := &Application{}
 	checks := 0
-	check := func(interactive bool) error {
-		checks++
-		if interactive {
-			t.Fatal("unexpected prompt")
-		}
-		return nil
-	}
+	check := func(interactive bool) error { checks++; return nil }
 	if err := m.requireAuthorization(check); !errors.Is(err, errAdminRequired) || checks != 0 {
 		t.Fatal(err, checks)
 	}
 	m.setAuthorization(true)
-	if err := m.requireAuthorization(check); err != nil || checks != 1 {
+	if err := m.requireAuthorization(check); err != nil || checks != 0 {
 		t.Fatal(err, checks)
 	}
-	if err := m.requireAuthorization(func(bool) error { return errors.New("expired") }); !errors.Is(err, errAdminRequired) || m.r.AdminAuthorized {
+	m.preparedUntil = time.Now().Add(-time.Second)
+	var modes []bool
+	if err := m.requireAuthorization(func(interactive bool) error {
+		modes = append(modes, interactive)
+		if !interactive {
+			return errors.New("expired")
+		}
+		return nil
+	}); err != nil || len(modes) != 2 || modes[0] || !modes[1] || !m.r.AdminAuthorized {
+		t.Fatal(err, modes)
+	}
+	m.preparedUntil = time.Now().Add(-time.Second)
+	if err := m.requireAuthorization(func(bool) error { return errors.New("cancelled") }); !errors.Is(err, errAdminRequired) || m.r.AdminAuthorized {
 		t.Fatal(err)
 	}
 	if err := m.requireAuthorization(check); !errors.Is(err, errAdminRequired) {

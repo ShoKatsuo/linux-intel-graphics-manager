@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-alpha.16
+
+- Retain preparation consent for one hour and renew it interactively; privileged operations retain independent Polkit authorization.
+- Accept official Intel build labels and Debian epochs without changing authoritative package versions or hash checks.
+- Distinguish pending compatible updates, skipped operations and failures in the installation summary; offer a return to configuration.
+
 ## 0.5.0-alpha.15
 
 - Restore both third-party license groups and classify graphics libraries without hiding required packaged notices.

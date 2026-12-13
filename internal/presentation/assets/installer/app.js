@@ -25,11 +25,13 @@ function buttons() {
     show('back', stage === 1);
     show('analyze', stage === 1);
     show('next', stage === 0 || stage === 1);
-    show('reboot', stage === 3);
+    show('reboot', stage === 3 && Object.entries(report.Results || {}).some(([name, value]) => name !== 'Graphics Software' && (value.startsWith('Completado') || value.startsWith('Detenido'))));
+    show('restartHint', !$('reboot').classList.contains('hidden'));
+    show('reviewFinish', stage === 3 && Boolean(report.Error || Object.values(report.Results || {}).some(v => /^(Conservado|Omitido|Detenido):/.test(v))));
     show('retryAuth', (stage === 0 || stage === 1) && !report.AdminAuthorized && !busy);
     text('next', stage === 0 ? 'Continuar' : 'Instalar');
     $('next').disabled = busy || !report.AdminAuthorized || ! $('terms').checked || (stage === 1 && !approved);
-    for (const id of ['analyze', 'back', 'quit', 'reboot', 'tryHWE', 'keepMesa', 'skipBlocked']) $(id).disabled = busy;
+    for (const id of ['analyze', 'back', 'quit', 'reboot', 'tryHWE', 'keepMesa', 'skipBlocked', 'reviewFinish']) $(id).disabled = busy;
     $('analyze').disabled = busy || !report.AdminAuthorized;
     $('checkVersions').disabled = busy || !report.AdminAuthorized;
     $('refreshIndices').disabled = busy || !report.AdminAuthorized;
@@ -60,10 +62,47 @@ function list(id, values) {
         element.append(item);
     }
 }
-function results(id, value) { list(id, Object.entries(value.Results || {}).map(([key, status]) => tr(key) + ' — ' + tr(status))); }
+function resultState(status) {
+    if (status.startsWith('Completado')) return ['done','Completado','Operación realizada.','✓'];
+    if (status.startsWith('Sin cambios')) return ['current','Sin cambios','No hay un candidato superior compatible.','✓'];
+    if (status.startsWith('Conservado')) return ['waiting','Actualización pendiente','Hay una versión nueva, pero todavía no está disponible para una instalación compatible.','↻'];
+    if (status.startsWith('Omitido')) return ['waiting','Omitido','Se canceló la operación de este componente.','–'];
+    if (status.startsWith('Detenido')) {
+        let message = 'No se pudo completar la operación. Consulta los detalles antes de volver a intentarlo.';
+        if (status.includes('invalid archive metadata') || status.includes('archive checksum mismatch') || status.includes('unverified archive')) message = 'No se pudo verificar el archivo del controlador. La instalación de este componente se detuvo antes de aplicarlo.';
+        else if (status.includes('APT simulation') || status.includes('downgrade refused') || status.includes('outside compute transaction')) message = 'Los cambios propuestos no superaron las comprobaciones de compatibilidad. No se autorizó ese plan.';
+        else if (status.includes('verification failed') || status.includes('validación') || status.includes('installed version does not match')) message = 'No se pudo confirmar el funcionamiento o la versión del controlador. Revisa los detalles antes de reiniciar.';
+        return ['attention','Requiere atención',message,'!'];
+    }
+    return ['pending','Pendiente','Esperando su turno.','…'];
+}
+function results(id, value) {
+    const container = $(id);
+    container.replaceChildren();
+    for (const [name, status] of Object.entries(value.Results || {})) {
+        const [kind, title, message, icon] = resultState(status);
+        const card = document.createElement('div'); card.className = 'result-card ' + kind;
+        const symbol = document.createElement('span'); symbol.className = 'result-symbol'; symbol.textContent = icon; symbol.setAttribute('aria-hidden','true');
+        const body = document.createElement('div');
+        const label = document.createElement('strong'); label.textContent = tr(name);
+        const state = document.createElement('span'); state.className = 'result-state'; state.textContent = tr(title);
+        const detail = document.createElement('small'); detail.textContent = tr(message);
+        body.append(label,state,detail); card.append(symbol,body); container.append(card);
+    }
+}
+function finishSummary(r) {
+    const states = Object.values(r.Results || {}).map(v => resultState(v)[0]);
+    const attention = Boolean(r.Error || states.includes('attention'));
+    const waiting = states.includes('waiting');
+    if (!states.length && !r.AdminAuthorized) return ['Autorización necesaria','No se inició la instalación. Vuelve a configuración y solicita autorización nuevamente.'];
+    if (attention) return ['Revisa el resultado de la instalación','Algunas operaciones no pudieron completarse. Consulta el estado de cada componente y los detalles técnicos si necesitas ayuda.'];
+    if (waiting) return ['Instalación finalizada con componentes pendientes','Los componentes completados están indicados abajo. Las actualizaciones pendientes no se han instalado.'];
+    if (states.length && states.every(v => v === 'current')) return ['No hay cambios disponibles','No se encontraron actualizaciones compatibles para los componentes seleccionados.'];
+    return ['Instalación finalizada','Revisa el resultado de cada componente.'];
+}
 function presentPlan(r) {
     approved = r.AdminAuthorized && !r.Error && !r.SystemChangesRequired;
-    const message = friendlyError(r.Error) || (r.SystemChangesRequired ? 'Algunos componentes requieren permisos administrativos. Esta versión todavía no puede instalarlos. Puedes omitirlos y continuar.' : 'Todo listo. Puedes instalar los componentes seleccionados.');
+    const message = (r.Error ? (!r.AdminAuthorized ? 'Solicita autorización para continuar.' : 'La selección requiere revisión. Consulta los detalles técnicos o cambia los componentes seleccionados.') : '') || (r.SystemChangesRequired ? 'Algunos componentes requieren permisos administrativos. Esta versión todavía no puede instalarlos. Puedes omitirlos y continuar.' : 'Todo listo. Puedes instalar los componentes seleccionados.');
     text('notice', message);
     $('notice').className = approved ? 'good' : 'warn';
     text('plan', [r.Plan, r.Error].filter(Boolean).join('\n') || 'No se ha aprobado ningún cambio.');
@@ -110,7 +149,7 @@ function update(r) {
         configured = true;
         if (!r.Supported) for (const id of ['mesa', 'compute', 'media']) $(id).checked = false;
     }
-    text('installstatus', r.Status);
+    text('installstatus', r.Busy ? (r.Prompt ? 'Esperando tu confirmación…' : 'Comprobando o preparando componentes…') : 'Operación finalizada');
     text('log', r.Log);
     $('log').scrollTop = $('log').scrollHeight;
     text('finalLog', r.Log);
@@ -120,12 +159,12 @@ function update(r) {
         presentPlan(r);
     }
     if (!busy && r.LastAction === 'install' && stage === 2) {
-        text('finishTitle', r.Error ? 'Instalación finalizada con incidencias' : 'Instalación finalizada');
-        text('finishText', friendlyError(r.Error) || 'Revisa el estado de cada componente. Si instalaste Graphics Software, puedes abrirlo desde el menú de aplicaciones.');
+        const [title, message] = finishSummary(r);
+        text('finishTitle', title); text('finishText', message);
         results('results', r);
         page(3);
     }
-    if (stage === 3 && !busy && r.LastAction === 'reboot' && r.Error) text('finishText', friendlyError(r.Error));
+    if (stage === 3 && !busy && r.LastAction === 'reboot' && r.Error) text('finishText', 'No se pudo reiniciar. Puedes cerrar el instalador y reiniciar desde el sistema.');
     if (r.Prompt && r.Prompt !== lastPrompt) {
         lastPrompt = r.Prompt;
         text('prompt', r.Prompt);
@@ -165,10 +204,11 @@ async function action(name) {
         busy = false;
         planPending = false;
         updatesPending = false;
-        text('notice', error.message);
-        text('installstatus', error.message);
+        text('notice', 'No se pudo iniciar la operación. Comprueba la autorización o repite el análisis.');
+        text('plan', error.message);
+        text('installstatus', 'No se pudo iniciar la operación.');
         if (stage === 3) text('finishText', error.message);
-        if (name === 'install' && stage === 2) { text('finishTitle', 'Instalación finalizada con incidencias'); text('finishText', error.message); page(3); }
+        if (name === 'install' && stage === 2) { approved = false; page(1); }
     } finally { sending = false; buttons(); await refresh(); }
 }
 $('next').onclick = () => {
@@ -188,6 +228,7 @@ $('skipBlocked').onclick = () => {
 };
 $('keepMesa').onclick = () => { $('mesa').checked = false; $('choice').value = 'official'; schedulePlan(); };
 $('retryAuth').onclick = () => action('authorize');
+$('reviewFinish').onclick = () => { page(1); schedulePlan(); };
 $('reboot').onclick = () => action('reboot');
 $('quit').onclick = async () => {
     try { await post('quit', {}); ended = true; window.close(); }
