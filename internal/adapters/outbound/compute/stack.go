@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"graphicsmanager.local/community/internal/adapters/outbound/apt"
 	usecase "graphicsmanager.local/community/internal/application/compute"
 	"graphicsmanager.local/community/internal/catalog"
 	"graphicsmanager.local/community/internal/domain/aptplan"
@@ -11,22 +12,53 @@ import (
 	"strings"
 )
 
-func candidateArch(ctx context.Context, p string) string {
-	o, _ := run(ctx, "/usr/bin/apt-cache", "policy", p)
-	for _, l := range strings.Split(o, "\n") {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(l), "Candidate: "); ok && v != "(none)" {
-			return v
-		}
+func candidateArch(ctx context.Context, scope, p string) string {
+	repository := apt.Repository{}
+	if scope == "platform" {
+		v, _ := repository.Candidate(ctx, p)
+		return v
 	}
-	return ""
+	v, _ := repository.Newest(ctx, p)
+	return v
 }
+
+// Resolve Mesa as a single source-version cohort across installed architectures.
+// Do not select a newer amd64 build at the expense of Steam/Wine i386 libraries.
+func mesaTargets(ctx context.Context, installed map[string]string) ([]string, error) {
+	repository := apt.Repository{}
+	return aptplan.Select(catalog.MesaPackages, installed, func(pkg string) []string {
+		v, _ := repository.Versions(ctx, pkg)
+		return v
+	}, func(a, b string) bool {
+		n, e := repository.Compare(ctx, a, b)
+		return e == nil && n > 0
+	}, catalog.MesaReference, "")
+}
+
 func stackPlan(ctx context.Context, scope string) (domain.Plan, error) {
 	p := domain.Plan{Source: scope}
 	installed := db(ctx)
+	var cohort []string
+	if scope == "graphics" {
+		targets, err := mesaTargets(ctx, installed)
+		if err != nil {
+			return p, err
+		}
+		cohort = targets
+		for _, target := range targets {
+			key, version, _ := strings.Cut(target, "=")
+			if installed[key] != version {
+				p.Targets = append(p.Targets, target)
+			}
+		}
+	}
 	for _, pkg := range domain.StackPackages(scope) {
+		if scope == "graphics" && pkg != "libvulkan1" {
+			continue
+		}
 		if scope == "media" && strings.HasPrefix(pkg, "intel-media-va-driver") && installed["intel-media-va-driver:amd64"] == "" && installed["intel-media-va-driver-non-free:amd64"] == "" {
 			want := "intel-media-va-driver-non-free"
-			if candidateArch(ctx, want+":amd64") == "" {
+			if candidateArch(ctx, scope, want+":amd64") == "" {
 				want = "intel-media-va-driver"
 			}
 			if pkg != want {
@@ -48,7 +80,7 @@ func stackPlan(ctx context.Context, scope string) (domain.Plan, error) {
 			}
 			spec := aptplan.Change{Package: pkg, Arch: arch}
 			name := strings.Split(spec.Spec("x"), "=")[0]
-			v := candidateArch(ctx, name)
+			v := candidateArch(ctx, scope, name)
 			if v == "" {
 				if old != "" {
 					continue
@@ -58,9 +90,7 @@ func stackPlan(ctx context.Context, scope string) (domain.Plan, error) {
 				}
 				continue
 			}
-			if scope == "graphics" && pkg == "libgl1-mesa-dri" && arch == "amd64" && !AtLeast(v, catalog.MesaReference) && (old == "" || !AtLeast(old, catalog.MesaReference)) {
-				return p, errors.New("Mesa disponible no alcanza la referencia validada para B580; revisa una fuente compatible")
-			}
+
 			if old != "" && AtLeast(old, v) {
 				continue
 			}
@@ -70,7 +100,13 @@ func stackPlan(ctx context.Context, scope string) (domain.Plan, error) {
 	if len(p.Targets) == 0 {
 		return p, nil
 	}
-	args := append([]string{"-s", "--no-remove", "--no-install-recommends", "install"}, p.Targets...)
+	// Include already-current members of the Mesa cohort as exact constraints.
+	for _, target := range cohort {
+		if !contains(p.Targets, target) {
+			p.Targets = append(p.Targets, target)
+		}
+	}
+	args := append([]string{"-s", "--no-remove", "--no-install-recommends", "-o", "APT::Get::AllowUnauthenticated=false", "install"}, p.Targets...)
 	out, e := run(ctx, "/usr/bin/apt-get", args...)
 	if e != nil {
 		return p, fmt.Errorf("APT simulation: %s", out)
@@ -80,6 +116,9 @@ func stackPlan(ctx context.Context, scope string) (domain.Plan, error) {
 		return p, e
 	}
 	if e = domain.ValidateStack(scope, p.Changes, AtLeast); e != nil {
+		return p, e
+	}
+	if e = aptplan.ValidateTargets(p.Targets, installed, p.Changes); e != nil {
 		return p, e
 	}
 	return p, nil

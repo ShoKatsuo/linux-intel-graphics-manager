@@ -49,7 +49,7 @@ func updateComponents(db map[string]string) []domain.Component {
 func checkDriverVersions(db map[string]string, online bool) domain.Report {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	return (updateusecase.Check{Repository: apt.Repository{}, Releases: upstream.New()}).Execute(ctx, updateComponents(db), online)
+	return (updateusecase.Check{Repository: apt.GraphicsRepository{}, Releases: upstream.New()}).Execute(ctx, updateComponents(db), online)
 }
 func (m *Application) checkUpdates() {
 	m.status("Consultando publicaciones oficiales de los controladores…")
@@ -65,5 +65,5 @@ func (m *Application) checkUpdates() {
 		}
 	}
 	m.mu.Unlock()
-	m.status("Consulta finalizada. Las novedades externas requieren una revisión de compatibilidad.")
+	m.status("Consulta finalizada. El conjunto oficial de cómputo puede analizarse para instalar; los demás componentes requieren paquetes compatibles.")
 }

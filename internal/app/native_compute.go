@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -28,11 +29,8 @@ func (m *Application) installNativeCompute() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	a := m.nativeComputeAdapter()
-	if a.Ready(ctx) {
-		return errComponentCurrent
-	}
-	return usecase.Install(ctx, a, func(p domain.Plan) bool {
-		rows := []string{"Se instalarán los componentes de cómputo en el sistema (APT).", "Origen: " + p.Source, "No se eliminarán paquetes ni se reducirán versiones.", "Cierra las aplicaciones que usen la GPU y conserva un punto de recuperación del sistema. APT no ofrece una reversión atómica.", "Cambios:"}
+	e := usecase.Install(ctx, a, func(p domain.Plan) bool {
+		rows := []string{"Se instalarán los componentes de cómputo en el sistema (APT).", "Origen: " + p.Source, "La publicación oficial puede no estar validada para esta distribución. Se comprobarán las dependencias, los archivos y las versiones anteriores antes de aplicar.", "No se eliminarán paquetes ni se reducirán versiones.", "Cierra las aplicaciones que usen la GPU y conserva un punto de recuperación del sistema. APT no ofrece una reversión atómica.", "Cambios:"}
 		for _, c := range p.Changes {
 			old := c.Old
 			if old == "" {
@@ -43,4 +41,11 @@ func (m *Application) installNativeCompute() error {
 		rows = append(rows, "¿Autorizas esta transacción?")
 		return m.ask(strings.Join(rows, "\n"))
 	})
+	if errors.Is(e, usecase.ErrCurrent) {
+		return errComponentCurrent
+	}
+	if errors.Is(e, usecase.ErrCancelled) {
+		return errComponentSkipped
+	}
+	return e
 }

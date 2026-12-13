@@ -20,6 +20,7 @@ import (
 	"time"
 
 	integration "graphicsmanager.local/community/internal/adapters/outbound/integration"
+	"graphicsmanager.local/community/internal/adapters/outbound/upstream"
 	usecase "graphicsmanager.local/community/internal/application/compute"
 	"graphicsmanager.local/community/internal/catalog"
 	"graphicsmanager.local/community/internal/domain/aptplan"
@@ -30,6 +31,9 @@ const Helper = "/usr/lib/intel-graphics-assistant/compute-admin"
 const Probe = "/usr/lib/intel-graphics-assistant/compute-probe"
 const native = "repository"
 const external = "upstream"
+const latest = "upstream-latest"
+
+func isExternal(source string) bool { return source == external || source == latest }
 
 var required = map[string]string{"libze1": catalog.LevelZeroVersion, "libze-intel-gpu1": catalog.ComputeVersion, "intel-opencl-icd": catalog.ComputeVersion}
 
@@ -151,7 +155,13 @@ func metadata(ctx context.Context, path string) (aptplan.Change, error) {
 	}
 	return c, nil
 }
-func plan(ctx context.Context, source, dir string) (domain.Plan, error) {
+func plan(ctx context.Context, source, dir string, assets ...catalog.Artifact) (domain.Plan, error) {
+	if source == external {
+		assets = artifacts()
+	}
+	if source == latest && len(assets) == 0 {
+		return domain.Plan{}, errors.New("missing official release assets")
+	}
 	p := domain.Plan{Source: source}
 	installed := db(ctx)
 	var args []string
@@ -162,22 +172,24 @@ func plan(ctx context.Context, source, dir string) (domain.Plan, error) {
 			return p, errors.New("repository candidates no longer satisfy the compute reference")
 		}
 		p.Targets = append([]string{}, args...)
-	} else if source == external {
-		for _, a := range artifacts() {
+	} else if isExternal(source) {
+		p.Hashes = map[string]string{}
+		for _, a := range assets {
 			path := filepath.Join(dir, a.Name)
 			h, e := digestFile(path)
 			if e != nil || h != a.SHA256 {
 				return p, errors.New("unverified archive: " + a.Name)
 			}
 			c, e := metadata(ctx, path)
-			if e != nil || c.Arch != "amd64" {
-				return p, errors.New("invalid archive metadata")
+			if e != nil || c.Arch != "amd64" || a.Name != c.Package+"_"+c.New+"_"+c.Arch+".deb" {
+				return p, errors.New("invalid archive metadata: " + a.Name)
 			}
 			c.Old = installed[c.Package+":"+c.Arch]
 			if e = domain.Validate([]aptplan.Change{c}, AtLeast); e != nil {
 				return p, e
 			}
 			p.Targets = append(p.Targets, c.Spec(c.New))
+			p.Hashes[c.Spec(c.New)] = a.SHA256
 			args = append(args, path)
 		}
 	} else {
@@ -223,17 +235,41 @@ func (a Adapter) log(s string) {
 		a.Log(s)
 	}
 }
-func (a Adapter) Ready(ctx context.Context) bool {
-	installed := db(ctx)
-	for p, min := range required {
-		if v := installed[p+":amd64"]; v == "" || !AtLeast(v, min) {
-			return false
+
+// The loader is independent of the compiler/runtime release; keep a newer native loader.
+func selectAssets(installed map[string]string, assets []catalog.Artifact) []catalog.Artifact {
+	var result []catalog.Artifact
+	for _, a := range assets {
+		fields := strings.Split(strings.TrimSuffix(a.Name, ".deb"), "_")
+		if len(fields) == 3 && fields[0] == "libze1" && installed["libze1:amd64"] != "" && AtLeast(installed["libze1:amd64"], fields[1]) {
+			continue
+		}
+		result = append(result, a)
+	}
+	return result
+}
+func bundleNeeded(installed map[string]string, assets []catalog.Artifact) bool {
+	for _, asset := range assets {
+		fields := strings.Split(strings.TrimSuffix(asset.Name, ".deb"), "_")
+		if len(fields) != 3 {
+			return true
+		}
+		old := installed[fields[0]+":"+fields[2]]
+		if old == "" || !AtLeast(old, fields[1]) {
+			return true
 		}
 	}
-	if targets, ok := repoTargets(ctx, installed); ok {
+	return false
+}
+func (a Adapter) Ready(ctx context.Context) bool {
+	assets, _, err := upstream.New().ComputeBundle(ctx)
+	if err != nil || bundleNeeded(db(ctx), assets) {
+		return false
+	}
+	if targets, ok := repoTargets(ctx, db(ctx)); ok {
 		for _, target := range targets {
 			key, v, _ := strings.Cut(target, "=")
-			if installed[key] != v {
+			if db(ctx)[key] != v {
 				return false
 			}
 		}
@@ -263,13 +299,24 @@ func hasDevice(output, id string) bool {
 	return false
 }
 func (a Adapter) Prepare(ctx context.Context) (usecase.Prepared, error) {
-	if _, ok := repoTargets(ctx, db(ctx)); ok {
-		p, e := plan(ctx, native, "")
-		if e == nil {
-			return usecase.Prepared{Plan: p}, nil
-		}
-		return usecase.Prepared{}, fmt.Errorf("El candidato del sistema no tiene un plan compatible: %w", e)
+	assets, version, e := upstream.New().ComputeBundle(ctx)
+	if e != nil {
+		return usecase.Prepared{}, fmt.Errorf("No se pudo preparar la publicación oficial de cómputo: %w", e)
 	}
+	installed := db(ctx)
+	// If all official versions are already installed, allow repair using native packages.
+	if !bundleNeeded(installed, assets) {
+		if _, ok := repoTargets(ctx, installed); ok {
+			p, e := plan(ctx, native, "")
+			if e == nil {
+				return usecase.Prepared{Plan: p}, nil
+			}
+		}
+	}
+	assets = selectAssets(installed, assets)
+	// Do not downgrade a newer loader/GmmLib or mix compiler builds silently.
+	// The exact selected bundle is passed to the root helper, which resolves it independently.
+	a.log("Publicación oficial de cómputo: " + version + " (compatibilidad pendiente de prueba)")
 	dir, e := os.MkdirTemp("/tmp", "iga-compute-")
 	if e != nil {
 		return usecase.Prepared{}, e
@@ -280,13 +327,13 @@ func (a Adapter) Prepare(ctx context.Context) (usecase.Prepared, error) {
 			os.RemoveAll(dir)
 		}
 	}()
-	for _, asset := range artifacts() {
+	for _, asset := range assets {
 		a.log("Verificando " + asset.Name)
 		if e = download(ctx, asset, filepath.Join(dir, asset.Name)); e != nil {
 			return usecase.Prepared{}, e
 		}
 	}
-	p, e := plan(ctx, external, dir)
+	p, e := plan(ctx, latest, dir, assets...)
 	if e != nil {
 		return usecase.Prepared{}, e
 	}
@@ -326,7 +373,10 @@ var hashPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 // Copy only fixed, hash-pinned artifacts from the invoking user's private staging directory.
 // Directory and file descriptors are opened without following symlinks; no root code runs from that directory.
-func copyStaged(source, dest string, uid uint32) error {
+func copyStaged(source, dest string, uid uint32, assets ...catalog.Artifact) error {
+	if len(assets) == 0 {
+		assets = artifacts()
+	}
 	if filepath.Dir(source) != "/tmp" || !dirPattern.MatchString(filepath.Base(source)) {
 		return errors.New("invalid staging path")
 	}
@@ -339,7 +389,7 @@ func copyStaged(source, dest string, uid uint32) error {
 	if e = syscall.Fstat(fd, &st); e != nil || st.Uid != uid || st.Mode&0077 != 0 {
 		return errors.New("invalid staging owner or mode")
 	}
-	for _, a := range artifacts() {
+	for _, a := range assets {
 		f, e := syscall.Openat(fd, a.Name, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 		if e != nil {
 			return e
@@ -503,7 +553,7 @@ func Admin(args []string) error {
 		defer unlock()
 		return recoverNative(ctx, args[1])
 	}
-	if len(args) != 4 || args[0] != "apply" || !hashPattern.MatchString(args[2]) || (args[1] != native && args[1] != external && !domain.IsStack(args[1])) {
+	if len(args) != 4 || args[0] != "apply" || !hashPattern.MatchString(args[2]) || (args[1] != native && !isExternal(args[1]) && !domain.IsStack(args[1])) {
 		return errors.New("invalid administrative request")
 	}
 	if !rootSupported() {
@@ -524,12 +574,22 @@ func Admin(args []string) error {
 	if e = os.Chmod(dir, 0755); e != nil {
 		return e
 	}
-	if args[1] == external {
+	var assets []catalog.Artifact
+	if args[1] == latest {
+		assets, _, e = upstream.New().ComputeBundle(ctx)
+		if e != nil {
+			return e
+		}
+		assets = selectAssets(db(ctx), assets)
+	} else if args[1] == external {
+		assets = artifacts()
+	}
+	if isExternal(args[1]) {
 		uid, e := strconv.ParseUint(os.Getenv("PKEXEC_UID"), 10, 32)
 		if e != nil || uid == 0 {
 			return errors.New("invalid polkit invoking user")
 		}
-		if e = copyStaged(args[3], dir, uint32(uid)); e != nil {
+		if e = copyStaged(args[3], dir, uint32(uid), assets...); e != nil {
 			return e
 		}
 	} else if args[3] != "" {
@@ -539,7 +599,7 @@ func Admin(args []string) error {
 	if domain.IsStack(args[1]) {
 		p, e = stackPlan(ctx, args[1])
 	} else {
-		p, e = plan(ctx, args[1], dir)
+		p, e = plan(ctx, args[1], dir, assets...)
 	}
 	if e != nil {
 		return e
@@ -561,7 +621,7 @@ func Admin(args []string) error {
 	if domain.IsStack(args[1]) {
 		p, e = stackPlan(ctx, args[1])
 	} else {
-		p, e = plan(ctx, args[1], dir)
+		p, e = plan(ctx, args[1], dir, assets...)
 	}
 	if e != nil {
 		return e
@@ -571,8 +631,8 @@ func Admin(args []string) error {
 	}
 	t := transaction{Changes: p.Changes, Hashes: map[string]string{}}
 	installArgs := []string{}
-	if p.Source == external {
-		for _, a := range artifacts() {
+	if isExternal(p.Source) {
+		for _, a := range assets {
 			path := filepath.Join(dir, a.Name)
 			c, e := metadata(ctx, path)
 			if e != nil {
@@ -583,6 +643,14 @@ func Admin(args []string) error {
 		}
 	} else {
 		installArgs = append(installArgs, p.Targets...)
+	}
+	var cache string
+	if isExternal(p.Source) {
+		cache, e = cacheStage(ctx, dir, t.Hashes, installArgs)
+		if e != nil {
+			return e
+		}
+		defer os.RemoveAll(cache)
 	}
 	// Pin every dependency selected by the reviewed plan. Local archive arguments already pin their versions.
 	for _, c := range p.Changes {
@@ -619,6 +687,11 @@ func Admin(args []string) error {
 			return errors.New("installed version does not match reviewed plan: " + key)
 		}
 		versions[key] = change.New
+	}
+	if cache != "" {
+		if e = publishVendorCache(cache); e != nil {
+			return fmt.Errorf("packages installed but vendor recovery cache could not be published: %w", e)
+		}
 	}
 	return integration.Advance(ctx, versions)
 }

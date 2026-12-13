@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0-alpha.15
+
+- Restore both third-party license groups and classify graphics libraries without hiding required packaged notices.
+- Prefer the newest positive-priority APT graphics/media versions for explicit approved transactions, with coherent Mesa multiarch targets.
+- Validate exact target versions after simulation, update preservation marks, and report current/cancelled compute operations accurately.
+- Order platform firmware and microcode before graphics, compute and media.
+
+## 0.5.0-alpha.14
+
+- Resolve official stable Intel compute, matching IGC, GmmLib and Level Zero release assets at installation time.
+- Restrict the graphical license viewer to project and graphics components; retain all required package notices.
+- Explain the distinction between repository candidates and upstream source releases.
 ## 0.5.0-alpha.13
 
 - Add opt-in native driver baseline monitoring, preserve explicit graphics packages without fake versions or holds.

@@ -105,8 +105,11 @@ func backup(ctx context.Context, changes []aptplan.Change) error {
 		o, e := cmd.CombinedOutput()
 		if e != nil {
 			// A previously installed vendor reference may no longer be indexed by APT.
-			recovered := false
+			recovered := recoverVendorArchive(ctx, c, stage)
 			for _, a := range artifacts() {
+				if recovered {
+					break
+				}
 				if !strings.HasPrefix(a.Name, c.Package+"_"+c.Old+"_") {
 					continue
 				}

@@ -196,7 +196,7 @@ func planText(a []aptplan.Change) string {
 		s += fmt.Sprintf("%s:%s   %s → %s\n", c.Package, c.Arch, o, c.New)
 	}
 	if s == "" {
-		s = "Sin cambios. Ya está actualizado."
+		s = "Sin cambios en este plan. Consulta las publicaciones y los candidatos disponibles."
 	}
 	return s
 }

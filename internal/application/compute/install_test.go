@@ -34,7 +34,7 @@ func TestInstall(t *testing.T) {
 		want                 []string
 		error                bool
 	}{
-		{true, false, false, []string{"ready"}, false},
+		{true, false, false, []string{"ready"}, true},
 		{false, false, false, []string{"ready", "plan", "cleanup"}, true},
 		{false, true, true, []string{"ready", "plan", "apply", "cleanup"}, true},
 		{false, true, false, []string{"ready", "plan", "apply", "verify", "cleanup"}, false},

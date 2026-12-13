@@ -40,3 +40,12 @@ func TestDigest(t *testing.T) {
 		t.Fatal("version change omitted from digest")
 	}
 }
+
+func TestPlanDigestBindsArtifactHashes(t *testing.T) {
+	a := Plan{Source: "upstream-latest", Targets: []string{"libze1=1"}, Hashes: map[string]string{"libze1=1": "a"}}
+	b := a
+	b.Hashes = map[string]string{"libze1=1": "b"}
+	if a.Digest() == b.Digest() {
+		t.Fatal("archive changes not bound to approval")
+	}
+}

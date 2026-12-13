@@ -653,7 +653,6 @@ for (const [source, target] of Object.entries({
   "Claro": "Light",
   "Idioma de la aplicación": "Application language",
   "Compatible con gráficos Intel. Sin afiliación, patrocinio ni respaldo de Intel.": "Compatible with Intel graphics. Not affiliated with, sponsored or endorsed by Intel.",
-  "Código propio: Apache-2.0. Agradecemos a Intel, Linux DRM, Mesa, LLVM, Khronos, oneAPI, LibVA, Go, GTK y WebKitGTK.": "Original code: Apache-2.0. Thanks to Intel, Linux DRM, Mesa, LLVM, Khronos, oneAPI, LibVA, Go, GTK and WebKitGTK.",
   "Avisos, términos y licencias: /usr/share/doc/intel-graphics-assistant/": "Notices, terms and licenses: /usr/share/doc/intel-graphics-assistant/",
   "No se recopila telemetría.": "No telemetry is collected.",
   "Sensores no disponibles": "Sensors unavailable",
@@ -734,3 +733,6 @@ function friendlyError(value) {
     if (language === 'es' || !value) return value;
     return translations.get(value) || 'The operation could not be completed. See technical details.';
 }
+
+translations.set('Versión disponible en repositorios','Version available in repositories');
+translations.set('Versiones del sistema y publicaciones originales. Para gráficos y vídeo se busca la versión superior permitida por los índices APT; Mesa se instala como conjunto compatible. La compatibilidad y la recuperación se comprueban antes de instalar.','System versions and upstream releases. Graphics and media use the newest permitted APT index version; Mesa is installed as a compatible set. Compatibility and recovery are checked before installation.');

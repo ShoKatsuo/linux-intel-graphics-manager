@@ -181,7 +181,7 @@ func (m *Application) preflight(r Request) error {
 			m.mu.Unlock()
 			return errors.New("Falta el servicio de instalación nativa o la autorización Polkit.")
 		}
-		plan += "\nCómputo: Level Zero, OpenCL y dependencias mediante APT. Primero se comprueba el entorno nativo; si requiere reparación se mostrará el plan exacto y se pedirá autorización. No se eliminarán paquetes ni se reducirán versiones."
+		plan += "\nCómputo: Level Zero, OpenCL y dependencias mediante APT. Se consulta la publicación estable oficial y su compilador asociado; se mostrará el plan exacto antes de pedir autorización. No se eliminarán paquetes ni se reducirán versiones."
 		if r.Mode == "clean" {
 			plan += "\nLa opción limpia no desinstala los paquetes de cómputo del sistema; se conserva una instalación nativa compatible."
 		}
@@ -274,8 +274,8 @@ func (m *Application) do(r Request) error {
 			}
 		}
 		tasks := []installTask{
-			{"Graphics Driver (Mesa / Vulkan)", r.Mesa, func() error { return m.stack("graphics") }},
 			{"Firmware y microcódigo Intel", r.Mesa, func() error { return m.stack("platform") }},
+			{"Graphics Driver (Mesa / Vulkan)", r.Mesa, func() error { return m.stack("graphics") }},
 			{"Intel Compute Runtime", r.Compute, func() error { return m.installNativeCompute() }},
 			{"Intel Media Driver", r.Media, func() error {
 				e := m.stack("media")

@@ -198,9 +198,18 @@ func Advance(ctx context.Context, versions map[string]string) error {
 	if c.Baseline == nil {
 		c.Baseline = map[string]string{}
 	}
+	var protect []string
 	for key, v := range versions {
 		if domain.Managed(key) && v != "" && installed[key] == v {
 			c.Baseline[key] = v
+			protect = append(protect, strings.TrimSuffix(key, ":all"))
+		}
+	}
+	// Preserve new graphics roots after each approved transaction as well as at enrollment.
+	if len(protect) > 0 {
+		sort.Strings(protect)
+		if out, err := command(ctx, "/usr/bin/apt-mark", append([]string{"manual"}, protect...)...); err != nil {
+			return fmt.Errorf("could not preserve updated graphics packages: %w: %s", err, out)
 		}
 	}
 	return writeState("config.json", c, 0600)

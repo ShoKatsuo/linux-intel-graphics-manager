@@ -73,3 +73,21 @@ func TestSelect(t *testing.T) {
 		t.Fatal("empty accepted")
 	}
 }
+
+func TestValidateTargets(t *testing.T) {
+	db := map[string]string{"mesa:amd64": "26.1", "mesa:i386": "26.1", "firmware:all": "1"}
+	target := []string{"mesa:amd64=26.2", "mesa:i386=26.2", "firmware=1"}
+	changes := []Change{{Package: "mesa", Arch: "amd64", Old: "26.1", New: "26.2"}, {Package: "mesa", Arch: "i386", Old: "26.1", New: "26.2"}}
+	if err := ValidateTargets(target, db, changes); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateTargets(target, db, changes[:1]); err == nil {
+		t.Fatal("incomplete multiarch accepted")
+	}
+	if err := ValidateTargets([]string{"firmware=2"}, db, nil); err == nil {
+		t.Fatal("missing firmware change accepted")
+	}
+	if err := ValidateTargets([]string{"invalid"}, db, nil); err == nil {
+		t.Fatal("invalid target accepted")
+	}
+}

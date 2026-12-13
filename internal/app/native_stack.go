@@ -7,6 +7,7 @@ import (
 	usecase "graphicsmanager.local/community/internal/application/compute"
 	"graphicsmanager.local/community/internal/catalog"
 	domain "graphicsmanager.local/community/internal/domain/compute"
+	updatesdomain "graphicsmanager.local/community/internal/domain/updates"
 	"strings"
 	"time"
 )
@@ -39,6 +40,15 @@ func (m *Application) stack(scope string) error {
 		return m.ask("Cambios de controladores y dependencias del sistema:\n" + summary + "\nLa actualización se detendrá si no se pueden conservar las versiones anteriores. ¿Continuar?")
 	})
 	if errors.Is(e, usecase.ErrCurrent) {
+		m.mu.Lock()
+		rows := append([]updatesdomain.Component(nil), m.r.Updates.Components...)
+		m.mu.Unlock()
+		for _, row := range rows {
+			relevant := (scope == "graphics" && (row.ID == "mesa" || row.ID == "vulkan")) || (scope == "media" && (row.ID == "media" || row.ID == "libva"))
+			if relevant && row.UpstreamStatus == "newer" {
+				return errors.New(row.Name + " " + row.Upstream + ": existe una publicación superior, pero no hay paquete compatible en los repositorios configurados. Se conserva la versión instalada.")
+			}
+		}
 		m.log("Sin cambios en " + scope + ": no hay candidato superior compatible")
 		return errComponentCurrent
 	}

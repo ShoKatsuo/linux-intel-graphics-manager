@@ -21,7 +21,7 @@ type Port interface {
 
 func Install(ctx context.Context, p Port, approve func(compute.Plan) bool) error {
 	if p.Ready(ctx) {
-		return nil
+		return ErrCurrent
 	}
 	prepared, err := p.Prepare(ctx)
 	if err != nil {
@@ -32,7 +32,7 @@ func Install(ctx context.Context, p Port, approve func(compute.Plan) bool) error
 		return fmt.Errorf("no package changes can repair the native compute stack")
 	}
 	if !approve(prepared.Plan) {
-		return fmt.Errorf("compute installation cancelled")
+		return ErrCancelled
 	}
 	if err = p.Apply(ctx, prepared); err != nil {
 		return err

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 )
 
 // Versions returns versions from permitted repositories; Compare uses Debian ordering.
@@ -68,4 +69,29 @@ func Select(packages []string, installed map[string]string, versions Versions, n
 		return nil, ErrMultiarch
 	}
 	return nil, fmt.Errorf("no hay versión completa compatible sin reducir versiones instaladas")
+}
+
+// ValidateTargets checks that simulation reaches each exact requested version,
+// even if a package was already installed before the transaction.
+func ValidateTargets(targets []string, installed map[string]string, changes []Change) error {
+	final := make(map[string]string, len(installed)+len(changes))
+	for key, version := range installed {
+		final[key] = version
+	}
+	for _, change := range changes {
+		final[change.Package+":"+change.Arch] = change.New
+	}
+	for _, target := range targets {
+		key, version, ok := strings.Cut(target, "=")
+		if !ok || key == "" || version == "" {
+			return fmt.Errorf("invalid exact target: %s", target)
+		}
+		if !strings.Contains(key, ":") {
+			key += ":all"
+		}
+		if final[key] != version {
+			return fmt.Errorf("APT did not select exact target: %s", target)
+		}
+	}
+	return nil
 }

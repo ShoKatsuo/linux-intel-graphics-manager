@@ -16,6 +16,7 @@ type Plan struct {
 	Targets   []string
 	Changes   []aptplan.Change
 	Reinstall bool
+	Hashes    map[string]string
 }
 
 var allowed = map[string]bool{
@@ -44,7 +45,7 @@ func (p Plan) Digest() string {
 	sort.Strings(t)
 	c := append([]aptplan.Change(nil), p.Changes...)
 	sort.Slice(c, func(i, j int) bool { return c[i].Package+":"+c[i].Arch < c[j].Package+":"+c[j].Arch })
-	data, _ := json.Marshal(Plan{Source: p.Source, Targets: t, Changes: c, Reinstall: p.Reinstall})
+	data, _ := json.Marshal(Plan{Source: p.Source, Targets: t, Changes: c, Reinstall: p.Reinstall, Hashes: p.Hashes})
 	h := sha256.Sum256(data)
 	return hex.EncodeToString(h[:])
 }

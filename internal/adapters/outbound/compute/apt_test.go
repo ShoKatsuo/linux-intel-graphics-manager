@@ -37,3 +37,16 @@ func TestPinnedCatalog(t *testing.T) {
 		seen[a.Name] = true
 	}
 }
+
+func TestPreserveNewerLoader(t *testing.T) {
+	a := artifacts()
+	got := selectAssets(map[string]string{"libze1:amd64": "1.37.0"}, a)
+	if len(got) != len(a)-1 {
+		t.Fatal(got)
+	}
+	for _, v := range got {
+		if v.Name == a[len(a)-1].Name {
+			t.Fatal("downgrade staged")
+		}
+	}
+}

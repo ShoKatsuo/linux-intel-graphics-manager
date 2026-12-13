@@ -58,3 +58,22 @@ func TestGraphicsAPIParsers(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestGraphicsLegalViewExcludesToolchainNotices(t *testing.T) {
+	doc, sys := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(doc, "GO-LICENSE"), []byte("Go notice"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, pkg := range []string{"libgl1-mesa-dri", "libjavascriptcoregtk-4.1-0", "libva2", "libze1", "libdrm2"} {
+		if err := os.MkdirAll(filepath.Join(sys, pkg), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(sys, pkg, "copyright"), []byte(pkg), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := legalDocuments(doc, sys)
+	if len(got["drivers"]) != 1 || len(got["third-party"]) != 3 {
+		t.Fatal(got)
+	}
+}
