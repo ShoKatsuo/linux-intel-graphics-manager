@@ -7,9 +7,9 @@ import (
 )
 
 type SystemInfo struct {
-	CPU, Cache, Memory string
-	Threads, Cores     int
-	Batteries          []BatteryInfo
+	CPU, Cache, Memory, BaseClock string
+	Threads, Cores                int
+	Batteries                     []BatteryInfo
 }
 
 type BatteryInfo struct {
@@ -59,6 +59,9 @@ func parseSystemInfo(cpuinfo, meminfo string) SystemInfo {
 
 func systemInfo() SystemInfo {
 	result := parseSystemInfo(read("/proc/cpuinfo"), read("/proc/meminfo"))
+	if clock := numberAt("/sys/devices/system/cpu/cpu0/cpufreq/base_frequency"); clock != nil {
+		result.BaseClock = strconv.FormatFloat(*clock/1e6, 'f', 2, 64) + " GHz"
+	}
 	for _, path := range glob("/sys/class/power_supply/*") {
 		if read(path+"/type") != "Battery" || read(path+"/scope") == "Device" || read(path+"/present") == "0" {
 			continue

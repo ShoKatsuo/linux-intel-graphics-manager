@@ -10,11 +10,23 @@
 typedef struct {
     GtkWidget *window;
     const char *url;
+    GtkStatusIcon *tray;
 } Window;
 
 static gboolean activate_window(gpointer data) {
     Window *view = data;
     gtk_window_present(GTK_WINDOW(view->window));
+    return G_SOURCE_CONTINUE;
+}
+
+static void tray_activate(GtkStatusIcon *icon, gpointer data) {
+    (void)icon;
+    activate_window(data);
+}
+
+static gboolean toggle_tray(gpointer data) {
+    Window *view = data;
+    if (view->tray) gtk_status_icon_set_visible(view->tray, !gtk_status_icon_get_visible(view->tray));
     return G_SOURCE_CONTINUE;
 }
 
@@ -69,7 +81,7 @@ int main(int argc, char **argv) {
     g_set_prgname(identity);
     g_set_application_name(title);
     if (!gtk_init_check(NULL, NULL)) return 3;
-    Window view = {gtk_window_new(GTK_WINDOW_TOPLEVEL), argv[2]};
+    Window view = {gtk_window_new(GTK_WINDOW_TOPLEVEL), argv[2], NULL};
     gtk_window_set_title(GTK_WINDOW(view.window), title);
     gtk_window_set_default_size(GTK_WINDOW(view.window), 1000, 720);
     gtk_window_set_wmclass(GTK_WINDOW(view.window), identity, identity);
@@ -87,11 +99,19 @@ int main(int argc, char **argv) {
     g_signal_connect(web, "context-menu", G_CALLBACK(suppress_menu), NULL);
     gtk_container_add(GTK_CONTAINER(view.window), web);
     g_unix_signal_add(SIGUSR1, activate_window, &view);
+    if (!installer) {
+        view.tray = gtk_status_icon_new_from_icon_name("intel-graphics-software-community");
+        gtk_status_icon_set_tooltip_text(view.tray, title);
+        gtk_status_icon_set_visible(view.tray, g_strcmp0(g_getenv("GRAPHICS_TRAY"), "1") == 0);
+        g_signal_connect(view.tray, "activate", G_CALLBACK(tray_activate), &view);
+        g_unix_signal_add(SIGUSR2, toggle_tray, &view);
+    }
     g_unix_signal_add(SIGTERM, stop_window, &view);
     webkit_web_view_load_uri(WEBKIT_WEB_VIEW(web), view.url);
     gtk_widget_show_all(view.window);
     puts("READY");
     fflush(stdout);
     gtk_main();
+    if (view.tray) g_object_unref(view.tray);
     return 0;
 }

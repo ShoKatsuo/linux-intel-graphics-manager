@@ -50,6 +50,13 @@ func (w *windowController) activate() error {
 	}
 	c := command(desktopHelper, product, w.info.URL)
 	c.Stderr = os.Stderr
+	if product == "manager" {
+		value := "0"
+		if loadPreferences(state).Tray {
+			value = "1"
+		}
+		c.Env = append(os.Environ(), "GRAPHICS_TRAY="+value)
+	}
 	pipe, err := c.StdoutPipe()
 	if err != nil {
 		return err
@@ -122,4 +129,12 @@ func requestActivation(s sessionInfo) error {
 		return fmt.Errorf("La sesión está abierta. Vuelve a su ventana o espera a que termine la operación.")
 	}
 	return nil
+}
+
+func (w *windowController) toggleTray() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.process != nil && w.ready {
+		_ = w.process.Process.Signal(syscall.SIGUSR2)
+	}
 }

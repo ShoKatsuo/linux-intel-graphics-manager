@@ -132,3 +132,18 @@ func TestManagerAdaptiveHardwareOverview(t *testing.T) {
 		}
 	}
 }
+
+func TestManagerReferenceSections(t *testing.T) {
+	p := Page("manager", "test")
+	for _, expected := range []string{`data-settings="about"`, `id="legalDialog"`, `id="closeLegal"`, `id="menuPrefs"`, `id="tray"`, `id="notificationsEnabled"`, `data-action="open-font"`, `id="metricGrid"`, `id="metricGPU"`, `id="resetMetrics"`, `id="settings-system" class="system-grid"`, `data-page="notifications"`, `fetch('licenses')`, `fetch('metrics'`, `id="resetPrefs"`} {
+		if !strings.Contains(p, expected) {
+			t.Fatal(expected)
+		}
+	}
+	if strings.Contains(p, `data-page="about"`) || strings.Contains(p, "Endurance Gaming") {
+		t.Fatal("unrelated navigation or license")
+	}
+	if strings.Index(p, `data-page="notifications"`) > strings.Index(p, `data-page="settings"`) {
+		t.Fatal("navigation order")
+	}
+}

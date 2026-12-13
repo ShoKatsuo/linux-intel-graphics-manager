@@ -1,307 +1,200 @@
 'use strict';
-
 const $ = id => document.getElementById(id);
-const $$ = s => Array.from(document.querySelectorAll(s));
-
-let busy = false;
-let lastPrompt = '';
-let ended = false;
-
 const dlg = $('confirm');
-
-const state = {
-  route: 'home',
-  settingsTab: 'system',
-  report: null,
-  metrics: [
-    ['FPS mostrados', '0,0 FPS', 'Promedio'],
-    ['FPS mostrados', '0,0 FPS', 'Percentil 99'],
-    ['Utilización de la GPU', '4 %', 'Promedio'],
-    ['Frecuencia de la GPU', '300 MHz', 'Promedio'],
-    ['Voltaje de la GPU', '0,217 V', 'Promedio'],
-    ['Potencia de la GPU', '3 W', 'Promedio'],
-    ['VRAM usada', '0,9 GB', 'Promedio'],
-    ['Uso de la CPU', '4 %', 'Promedio'],
-    ['Cálculo/renderizado', '2 %', 'Promedio']
-  ]
-};
-
-function page(p) {
-  state.route = p;
-  $$('.page').forEach(x => x.classList.toggle('hidden', x.id !== p));
-  $$('.nav-item').forEach(x => x.classList.toggle('active', x.dataset.page === p));
+let busy = false, sending = false, reading = false, ended = false;
+let lastPrompt = '', gpuKey = '', hardwareKey = '', currentPage = 'home', report = {}, operationPage = '', operationAction = '';
+function page(value) {
+    currentPage = value;
+    document.querySelectorAll('.page').forEach(x => x.classList.toggle('hidden', x.id !== value));
+    document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x.dataset.page === value));
+    document.querySelector('main').scrollTop = 0;
+    document.querySelector('.update-link').classList.toggle('hidden', value !== 'home');
+    showOperation();
 }
-
-function settingsTab(tab) {
-  state.settingsTab = tab;
-  $$('.settings-tab').forEach(x => x.classList.toggle('active', x.dataset.settingsTab === tab));
-  $$('.settings-panel').forEach(x => x.classList.toggle('hidden', x.id !== 'settings-' + tab));
+function showOperation() {
+    $('operation').classList.toggle('hidden', !operationAction || (!busy && operationPage !== currentPage));
 }
-
-$$('[data-page]').forEach(b => {
-  b.onclick = () => page(b.dataset.page);
-});
-
-$$('.settings-tab').forEach(b => {
-  b.onclick = () => settingsTab(b.dataset.settingsTab);
-});
-
-$$('[data-toggle]').forEach(b => {
-  b.onclick = () => {
-    const box = $(b.dataset.toggle);
-    box.classList.toggle('hidden');
-    b.classList.toggle('open');
-  };
-});
-
-$$('[data-modal]').forEach(b => {
-  b.onclick = () => $(b.dataset.modal).showModal();
-});
-
-$$('[data-close]').forEach(b => {
-  b.onclick = () => $(b.dataset.close).close();
-});
-
-$$('.modal').forEach(m => {
-  m.addEventListener('cancel', e => e.preventDefault());
-});
-
+function text(id, value) { $(id).textContent = tr(value || ''); }
+function tn(tag, value, cls) { const node = document.createElement(tag); node.textContent = tr(value); if (cls) node.className = cls; return node; }
 async function post(path, data) {
-  const r = await fetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data)
-  });
-  if (!r.ok) {
-    throw Error(await r.text());
-  }
+    const response = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+    if (!response.ok) throw Error(await response.text());
 }
-
-function req(action) {
-  return {
-    Action: action,
-    Choice: 'official',
-    Mode: 'update',
-    Mesa: false,
-    Compute: false,
-    Media: false,
-    InstallManager: false,
-    Profile: 'system',
-    App: '',
-    GPU: 'auto'
-  };
+function req(action) { return {Action:action, Profile:$('profile').value, App:$('app').value, GPU:$('gpu').value}; }
+function buttons() {
+    document.querySelectorAll('[data-action]').forEach(b => b.disabled = busy || sending || (b.dataset.action.startsWith('restore-') && !report.Supported));
 }
-
-$$('[data-action]').forEach(b => {
-  b.onclick = async () => {
-    const action = b.dataset.action;
-    if (action === 'open-text-scale') {
-      window.open('settings://personalization/font', '_blank');
-      return;
+async function action(name) {
+    if (busy || sending) return;
+    operationPage = currentPage;
+    operationAction = name;
+    sending = true;
+    busy = true;
+    text('status', 'Trabajando…');
+    text('log', '');
+    buttons(); showOperation();
+    try { await post('action',req(name)); }
+    catch (error) { busy = false; text('status', error.message); }
+    finally { sending = false; buttons(); await refresh(); }
+}
+function settingsTab(value) {
+    for (const name of ['system','preferences','assistance','about']) $('settings-'+name).classList.toggle('hidden', name !== value);
+    document.querySelectorAll('[data-settings]').forEach(b => b.classList.toggle('active', b.dataset.settings === value));
+}
+function openSystem(target) {
+    page('settings'); settingsTab('system');
+    if (target) { const details=target.matches('details')?target:target.querySelector('details'); if(details) details.open=true; target.scrollIntoView({block:'nearest'}); }
+}
+function detailRows(root, pairs) {
+    root.replaceChildren();
+    for (const [label,value] of pairs) {
+        const row=tn('div','','info-row'); row.append(tn('span',label,'muted'),tn('span',String(value ?? 'No disponible') || 'No disponible')); root.append(row);
     }
-    if (busy) return;
-    try {
-      await post('action', req(action));
-      busy = true;
-      await refresh();
-    } catch (e) {
-      $('status').textContent = e.message;
-    }
-  };
-});
-
-function updateMetricGrid() {
-  const grid = $('metricGrid');
-  grid.replaceChildren();
-  state.metrics.forEach(m => {
-    const box = document.createElement('div');
-    box.className = 'metric card';
-    box.innerHTML =
-      '<div class="metric-title">' + m[0] + '</div>' +
-      '<div class="metric-value">' + m[1] + '</div>' +
-      '<small>' + m[2] + '</small>' +
-      '<div class="graph"></div>';
-    grid.append(box);
-  });
 }
-
-function kv(container, pairs) {
-  container.replaceChildren();
-  pairs.forEach(([k, v]) => {
-    const row = document.createElement('div');
-    row.className = 'kv-row';
-    row.innerHTML = '<span>' + k + '</span><strong>' + v + '</strong>';
-    container.append(row);
-  });
+function detailsBlock(label, pairs) {
+    const details=tn('details',''); const content=tn('div','');
+    details.append(tn('summary',label),content); detailRows(content,pairs); return details;
 }
-
-function applyReport(r) {
-  state.report = r;
-  busy = r.Busy;
-  $('status').textContent = r.Status || 'Listo';
-  $('progress').classList.toggle('busy', busy);
-  $('log').textContent = r.Log || 'Sin actividad';
-  $('log').scrollTop = $('log').scrollHeight;
-
-  $('heroTime').textContent = 'Última comprobación: ' + new Date().toLocaleString();
-  $('heroState').textContent = r.Error ? 'Revisión requerida' : 'Actualizado';
-
-  const gpus = r.GPUs || [];
-  const gpu = gpus[0] || {};
-
-  $('gpuName').textContent = gpu.Name || 'Intel® Graphics';
-  $('perfGpuName').textContent = gpu.Name || 'Intel® Graphics';
-  $('gpuSub').textContent = (gpu.Node ? gpu.Node : 'No disponible') + '   |   ' + (gpu.Driver ? gpu.Driver : 'No disponible');
-
-  const cards = $('homeCards');
-  cards.replaceChildren();
-
-  const gpuCard = document.createElement('button');
-  gpuCard.className = 'card home-device';
-  gpuCard.innerHTML =
-    '<div class="device-head">' +
-      '<div>' +
-        '<div class="kicker">GPU</div>' +
-        '<div class="device-title">' + $('gpuName').textContent + '</div>' +
-        '<div class="device-sub">16 GB Compartido | Integrados</div>' +
-      '</div>' +
-      '<div class="logo-box purple">intel<br>GRAPHICS</div>' +
-    '</div>' +
-    '<div class="sub-card">' +
-      '<span>Controlador</span>' +
-      '<strong>' + (((r.Packages || {})['Mesa']) || 'No detectado') + '</strong>' +
-      '<span class="success-dot"></span><span>Actualizado</span>' +
-    '</div>';
-  gpuCard.onclick = () => {
-    page('settings');
-    settingsTab('system');
-    if ($('gpuHardware').classList.contains('hidden')) {
-      document.querySelector('[data-toggle="gpuHardware"]').click();
-    }
-  };
-
-  const cpuCard = document.createElement('button');
-  cpuCard.className = 'card home-device';
-  cpuCard.innerHTML =
-    '<div class="device-head">' +
-      '<div>' +
-        '<div class="kicker">CPU</div>' +
-        '<div class="device-title">' + $('cpuName').textContent + '</div>' +
-        '<div class="device-sub">No disponible</div>' +
-      '</div>' +
-      '<div class="logo-box blue">intel<br>PROCESSOR</div>' +
-    '</div>';
-  cpuCard.onclick = () => {
-    page('settings');
-    settingsTab('system');
-    if ($('cpuDetails').classList.contains('hidden')) {
-      document.querySelector('[data-toggle="cpuDetails"]').click();
-    }
-  };
-
-  cards.append(gpuCard, cpuCard);
-
-  kv($('gpuHardwareData'), [
-    ['Nombre del producto', gpu.Name || 'No disponible'],
-    ['Tipo de gráficos', 'Integrados'],
-    ['Xe-Cores', 'No disponible'],
-    ['Reloj de gráficos', 'No disponible'],
-    ['Identificación del proveedor', '8086'],
-    ['ID del dispositivo', gpu.PCI || 'No disponible'],
-    ['Revisión', 'No disponible'],
-    ['ID de subsistema', 'No disponible'],
-    ['ID de fabricante de subsistema', 'No disponible'],
-    ['Memoria de vídeo utilizable', 'No disponible']
-  ]);
-
-  kv($('gpuSoftwareData'), [
-    ['Versión de Intel® Graphics Software', 'Comunitaria'],
-    ['Versión de controlador de gráficos', ((r.Packages || {})['Mesa']) || 'No detectado'],
-    ['Versión de API D3D', 'No disponible en Linux'],
-    ['Versión del modelo de sombreador', 'No disponible en Linux'],
-    ['Versión de la API Vulkan®', ((r.Packages || {})['Vulkan Loader']) || 'No detectado'],
-    ['Versión de la API de OpenGL®', 'No disponible'],
-    ['Versión de la API de OpenCL™', ((r.Packages || {})['Compute local']) || 'No detectado']
-  ]);
-
-  const hc = navigator.hardwareConcurrency || 'No disponible';
-  $('cpuName').textContent = 'Procesador del sistema';
-  $('cpuSub').textContent = hc + ' hilos disponibles';
-
-  kv($('cpuDetailsData'), [
-    ['Nombre del producto', 'No disponible'],
-    ['Velocidad del procesador', 'No disponible'],
-    ['Núcleos', 'No disponible'],
-    ['Hilos', String(hc)],
-    ['RAM del sistema', 'No disponible'],
-    ['Velocidad de RAM del sistema', 'No disponible'],
-    ['Tipo de RAM del sistema', 'No disponible']
-  ]);
-
-  if (navigator.getBattery) {
-    navigator.getBattery().then(b => {
-      $('batteryState').textContent = b.charging ? 'Enchufado' : 'En batería';
-      $('batteryPercent').textContent = Math.round(b.level * 100) + '%';
-    }).catch(() => {});
-  }
-
-  if (r.Prompt && r.Prompt !== lastPrompt) {
-    lastPrompt = r.Prompt;
-    $('prompt').textContent = r.Prompt;
-    if (!dlg.open) dlg.showModal();
-    $('yes').disabled = false;
-    $('no').disabled = false;
-  } else if (!r.Prompt) {
-    if (dlg.open) dlg.close();
-    lastPrompt = '';
-  }
+function deviceRow(kind, title, subtitle) {
+    const button=tn('button','','card device-row'); button.type='button';
+    const symbol=tn('span',kind,'device-symbol'); symbol.setAttribute('aria-hidden','true');
+    const body=tn('span',''); body.append(tn('b',title),tn('small',subtitle));
+    const arrow=tn('span','›'); arrow.setAttribute('aria-hidden','true');
+    button.append(symbol,body,arrow); return button;
 }
-
+function renderHardware(r) {
+    const packages=r.Packages || {}, gs=r.GPUs || [], system=r.System || {};
+    const key=JSON.stringify([gs,system,packages,r.ScannedAt,language]);
+    if (key === hardwareKey) return;
+    hardwareKey=key;
+    text('checkState',r.ScannedAt ? (r.MesaUpdateAvailable?'Actualización disponible':'Inventario local comprobado') : 'Analizando…');
+    $('checkTime').textContent=r.ScannedAt ? tr('Última comprobación local')+': '+new Date(r.ScannedAt).toLocaleString(language==='qu'?'es':language) : '';
+    const g=$('gpus'), gpuDetails=$('systemGPU'); const opened=new Map([...gpuDetails.children].map(card=>[card.dataset.pci,[...card.querySelectorAll('details')].map(d=>d.open)])); g.replaceChildren(); gpuDetails.replaceChildren();
+    for (const gpu of gs) {
+        const card=tn('div','','card'); card.classList.add('device-card'); const head=tn('div','','device-heading'), title=tn('div',''); title.append(tn('span','GPU','kicker'),tn('h2',gpu.Name),tn('small',[gpu.VRAM,gpu.Kind].filter(Boolean).join(' · '))); head.append(title,tn('span','GPU','device-symbol gpu-symbol')); card.append(head);
+        card.append(detailsBlock('Información de hardware', [['Nombre del producto',gpu.Name],['Tipo de gráficos',gpu.Kind],['Xe-Cores',null],['Reloj de gráficos',gpu.Clock==null?null:gpu.Clock+' MHz'],['Identificación del proveedor',gpu.Vendor],['ID del dispositivo',gpu.ID],['Revisión',gpu.Revision],['ID de subsistema',gpu.Subsystem],['ID de fabricante de subsistema',gpu.SubsystemVendor],['Memoria de vídeo utilizable',gpu.VRAM],['PCI',gpu.PCI],['Nodo DRM',gpu.Node],['Controlador del kernel',gpu.Driver],['Interconexión PCIe (nodo)',gpu.Link]]));
+        card.append(detailsBlock('Información de software', [['Versión de Graphics Software',document.body.dataset.version],['Versión de controlador de gráficos (Mesa)',packages.Mesa],['Versión de API D3D','No aplica en Linux nativo'],['Versión del modelo de sombreador','No aplica en Linux nativo'],['Versión de la API Vulkan',gpu.VulkanAPI],['Versión de la API OpenGL',gpu.OpenGLAPI],['Versión de la API OpenCL',null],['Vulkan Loader',packages['Vulkan Loader']],['Intel Compute Runtime',packages['Compute local']],['Intel Media Driver',packages['Media local']]]));
+        card.dataset.pci=gpu.PCI; (opened.get(gpu.PCI)||[]).forEach((value,index)=>{card.querySelectorAll('details')[index].open=value;}); gpuDetails.append(card);
+        const row=deviceRow('GPU',gpu.Name,[gpu.VRAM,gpu.Kind,gpu.Driver].filter(Boolean).join(' · ')); row.onclick=()=>openSystem(card); g.append(row);
+    }
+    if (!gs.length) g.textContent=tr('No se detectaron nodos de GPU Intel.');
+    $('cpuHome').replaceChildren(tn('b',system.CPU || 'Procesador'),tn('small',system.Threads ? system.Threads+' '+tr('Hilos') : 'No disponible'));
+    text('cpuModel',system.CPU || 'Procesador'); $('cpuSummary').textContent=[system.Cache,system.BaseClock].filter(Boolean).join(' · '); detailRows($('systemCPU'),[['Nombre del producto',system.CPU],['Velocidad del procesador (base)',system.BaseClock],['Núcleos',system.Cores || null],['Hilos',system.Threads || null],['RAM del sistema (visible para Linux)',system.Memory],['Velocidad de RAM del sistema',null],['Tipo de RAM del sistema',null],['Caché informada por CPU',system.Cache]]);
+    const batteries=$('batteries'); batteries.replaceChildren();
+    for (const battery of system.Batteries || []) {
+        const entry=tn('div','','info-row'); entry.append(tn('span',battery.Name+' · '+battery.Status),tn('strong',battery.Percent+'%')); batteries.append(entry);
+    }
+    $('batteryCard').classList.toggle('hidden',!batteries.children.length);
+    const cards=$('cards'); cards.replaceChildren();
+    const labels={'Mesa':'Graphics Driver (Mesa / Vulkan)','Vulkan Loader':'Vulkan Loader','Compute local':'Intel Compute Runtime','Media local':'Intel Media Driver'};
+    for (const [key,label] of Object.entries(labels)) {
+        const card=tn('div','','card');card.append(tn('small',label),tn('strong',packages[key] || 'No detectado')); cards.append(card);
+    }
+}
+function update(r) {
+    report = r; busy = r.Busy;
+    if (operationAction && r.LastAction === operationAction) {
+        text('status', r.Error ? friendlyError(r.Error) : r.Status);
+        $('progress').classList.toggle('busy', busy);
+        $('log').textContent = r.Log || '';
+    }
+    renderHardware(r);
+    const warnings = $('warnings'); warnings.replaceChildren();
+    for (const warning of r.Warnings || []) warnings.append(tn('p',warning,'warning'));
+    $('compatCard').classList.toggle('hidden', !warnings.children.length);
+    const gs = r.GPUs || [], key = gs.map(x => x.PCI).join('|') + language;
+    if (key !== gpuKey) {
+        gpuKey = key; const select = $('gpu'), previous = select.value;
+        select.replaceChildren(new Option(tr('Automática'),'auto'));
+        for (const x of gs) select.add(new Option(x.Name,x.PCI));
+        if ([...select.options].some(x=>x.value===previous)) select.value=previous;
+    }
+    if (r.Prompt && r.Prompt !== lastPrompt) {
+        lastPrompt = r.Prompt; text('prompt',r.Prompt);
+        if (!dlg.open) dlg.showModal(); $('yes').disabled = false; $('no').disabled = false;
+    } else if (!r.Prompt) { lastPrompt = ''; if (dlg.open) dlg.close(); }
+    buttons(); showOperation(); updateNotifications(); syncMetricGPU();
+}
 async function refresh() {
-  if (ended) return;
-  try {
-    const r = await fetch('status');
-    if (r.ok) {
-      applyReport(await r.json());
-    }
-  } catch (e) {
-    $('status').textContent = 'No se pudo comunicar con el ejecutable local.';
-  }
+    if (ended || reading || sending) return;
+    reading = true;
+    try { const r = await fetch('status?window=1',{cache:'no-store'}); if (r.ok && !sending) update(await r.json()); }
+    catch (error) { if (operationAction) text('status','No se pudo comunicar con el ejecutable local.'); }
+    finally { reading = false; }
 }
-
 async function answer(yes) {
-  $('yes').disabled = true;
-  $('no').disabled = true;
-  try {
-    await post('answer', { Yes: yes });
-    dlg.close();
-  } catch (e) {
-    $('prompt').textContent = e.message;
-    $('yes').disabled = false;
-    $('no').disabled = false;
-  }
+    $('yes').disabled = true; $('no').disabled = true;
+    try { await post('answer',{Yes:yes}); dlg.close(); }
+    catch (error) { text('prompt',error.message); $('yes').disabled=false; $('no').disabled=false; }
 }
-
-$('yes').onclick = () => answer(true);
-$('no').onclick = () => answer(false);
-dlg.oncancel = e => {
-  e.preventDefault();
-  answer(false);
-};
-
-$('quit').onclick = async () => {
-  try {
-    await post('quit', {});
-    ended = true;
-    document.body.innerHTML = '<main class="content" style="padding:32px">Intel Graphics Software se ha cerrado. Puedes cerrar esta ventana.</main>';
-    window.close();
-  } catch (e) {
-    $('status').textContent = e.message;
-  }
-};
-
-updateMetricGrid();
-page('home');
+$('yes').onclick = () => answer(true); $('no').onclick = () => answer(false);
+dlg.oncancel = e => { e.preventDefault(); answer(false); };
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page));
+document.querySelectorAll('[data-settings]').forEach(b=>b.onclick=()=>settingsTab(b.dataset.settings));
+$('cpuJump').onclick=()=>openSystem($('cpuCard'));
 settingsTab('system');
-refresh();
-setInterval(refresh, 900);
+function navLabels() { document.querySelectorAll('nav button .nav-label').forEach(label=>{label.parentElement.title=label.textContent;label.parentElement.setAttribute('aria-label',label.textContent);}); }
+document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>action(b.dataset.action));
+const themeQuery = window.matchMedia('(prefers-color-scheme: light)');
+function applyTheme() { document.documentElement.dataset.theme = $('theme').value === 'auto' ? (themeQuery.matches?'light':'dark') : $('theme').value; }
+if (themeQuery.addEventListener) themeQuery.addEventListener('change', applyTheme);
+let saveChain = Promise.resolve();
+function saveSettings() {
+    const value = {...preferences,language:$('language').value,theme:$('theme').value};
+    saveChain = saveChain.then(()=>post('preferences',value)).then(()=>{$('settingsError').classList.add('hidden');}).catch(()=>{text('settingsError','No se pudieron guardar las preferencias.');$('settingsError').classList.remove('hidden');});
+}
+$('resetPrefs').onclick=()=>{if(!window.confirm(tr('¿Restablecer todas las preferencias?')))return;preferences=defaultPreferences();$('language').value='auto';$('theme').value='auto';applyPreferences();setLanguage('auto');navLabels();applyTheme();if ('Busy' in report)update(report);saveSettings();};
+$('theme').onchange = ()=>{applyTheme();saveSettings();};
+$('language').onchange = ()=>{setLanguage($('language').value); navLabels(); applyPreferences(); if ('Busy' in report) {lastPrompt='';update(report);} saveSettings();};
+async function init() {
+    translateStatic();
+    $('theme').disabled=true; $('language').disabled=true;
+    try {
+        const response=await fetch('preferences',{cache:'no-store'});
+        if (!response.ok) throw Error('preferences');
+        const prefs=await response.json(); preferences={...defaultPreferences(),...prefs}; $('language').value=prefs.language; $('theme').value=prefs.theme;
+    } catch (error) { $('language').value='auto'; $('theme').value='auto'; }
+    setLanguage($('language').value); navLabels(); applyTheme(); $('theme').disabled=false; $('language').disabled=false;
+    applyPreferences(); if(preferences.hideMenu&1) page('settings'); await refresh(); setInterval(refresh,900); setInterval(sampleMetrics,1000);
+}
+window.addEventListener('pagehide',event=>{ended=true;if(!event.persisted)fetch('window-closed',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',keepalive:true}).catch(()=>{});});
+function defaultPreferences(){return {hideMenu:0,tray:false,muteNotifications:false,updateMode:'notification',dismissed:''};}
+let preferences=defaultPreferences();
+const menuKeys=['home','profiles','graphics','display','tests','video','notifications'];
+const menuLabels=['Inicio/Controladores','Perfiles','Gráficos','Pantalla','Rendimiento','Vídeo','Notificaciones'];
+function applyPreferences(){
+    $('tray').checked=preferences.tray; $('notificationsEnabled').checked=!preferences.muteNotifications; $('updateMode').value=preferences.updateMode||'notification';
+    $('menuPrefs').replaceChildren();
+    menuKeys.forEach((key,index)=>{const nav=document.querySelector(`nav [data-page="${key}"]`);nav.classList.toggle('hidden',!!(preferences.hideMenu&(1<<index))); const row=tn('div','','pref-row'); const title=tn('span',menuLabels[index]);const label=tn('label','','switch');const input=document.createElement('input');input.type='checkbox';input.checked=!(preferences.hideMenu&(1<<index));input.setAttribute('aria-label',tr(menuLabels[index]));input.onchange=()=>{preferences.hideMenu=input.checked?preferences.hideMenu&~(1<<index):preferences.hideMenu|(1<<index);applyPreferences();saveSettings();};label.append(input,tn('span',''));row.append(title,label);$('menuPrefs').append(row);});
+    updateNotifications();
+}
+$('tray').onchange=()=>{preferences.tray=$('tray').checked;saveSettings();};
+$('notificationsEnabled').onchange=()=>{preferences.muteNotifications=!$('notificationsEnabled').checked;updateNotifications();saveSettings();};
+$('updateMode').onchange=()=>{preferences.updateMode=$('updateMode').value;updateNotifications();saveSettings();};
+function updateNotifications(){
+    const list=$('notificationsList'); if(!list)return;const key=report.MesaUpdateAvailable?'mesa:'+String((report.Packages||{})['Mesa candidato APT']):'';
+    const visible=key&&key!==preferences.dismissed&&!preferences.muteNotifications&&preferences.updateMode!=='manual';
+    $('notifyCount').textContent=visible?'1':'';$('notifyCount').classList.toggle('hidden',!visible);$('notificationTitle').textContent=tr('Notificaciones')+' ('+(visible?1:0)+')';$('clearNotices').disabled=!visible;
+    if(list.dataset.key===String(visible?key:''))return;list.dataset.key=String(visible?key:'');list.replaceChildren();
+    if(!visible){list.append(tn('p','No hay notificaciones','muted'));return;}
+    const row=tn('div','','card pref-row'), content=tn('div','');content.append(tn('b','Actualización del controlador disponible'),tn('small','Mesa: '+(report.Packages||{})['Mesa candidato APT']));const when=tn('small',report.ScannedAt?new Date(report.ScannedAt).toLocaleString(): '');content.append(when);const open=tn('button','Revisar','text-button');open.onclick=()=>action('open-installer');const remove=tn('button','Eliminar','text-button');remove.onclick=clearNotifications;row.append(content,open,remove);list.append(row);
+}
+function clearNotifications(){if(report.MesaUpdateAvailable){preferences.dismissed='mesa:'+String((report.Packages||{})['Mesa candidato APT']);saveSettings();}updateNotifications();}
+$('clearNotices').onclick=clearNotifications;
+$('notificationOrder').disabled=true;
+const legal=$('legalDialog');$('closeLegal').onclick=()=>legal.close();
+const legalTitles={project:'Contrato de licencia de software',drivers:'Controladores y componentes gráficos','third-party':'Licencias de software de terceros'};
+document.querySelectorAll('[data-legal]').forEach(button=>button.onclick=async()=>{
+    const group=button.dataset.legal; text('legalTitle',legalTitles[group]); const root=$('legalContent');root.replaceChildren(tn('p','Cargando…'));legal.showModal();root.scrollTop=0;
+    try{const response=await fetch('licenses');if(!response.ok)throw Error('licenses');const documents=(await response.json())[group]||[];root.replaceChildren();for(const entry of documents){const article=tn('article','','license-entry');article.append(tn('h3',entry.Name));if(entry.Homepage)article.append(tn('p','Homepage: '+entry.Homepage));if(entry.License)article.append(tn('p',entry.License));const body=document.createElement('pre');body.textContent=entry.Text;article.append(body);root.append(article);}if(!documents.length)root.append(tn('p','No se encontraron avisos locales para este grupo.'));}catch(error){root.replaceChildren(tn('p','No se pudieron leer las licencias instaladas.'));}
+});
+const metricDefinitions=[['fps','FPS mostrados','FPS'],['p99','FPS mostrados (percentil 99)','FPS'],['utilization','Utilización de la GPU','%'],['clock','Frecuencia de la GPU','MHz'],['voltage','Voltaje de la GPU','V'],['power','Potencia de la GPU','W'],['memory','VRAM usada','GiB'],['cpu','Uso de la CPU','%'],['render','Cálculo/renderizado','%']];
+const metricHistory=new Map();let previousCPU=null,metricsBusy=false,metricGPUKey='';const selectedMetrics=new Set(metricDefinitions.map(x=>x[0]));
+function syncMetricGPU(){const gs=report.GPUs||[],key=gs.map(g=>g.PCI).join('|');if(key===metricGPUKey)return;metricGPUKey=key;const previous=$('metricGPU').value;$('metricGPU').replaceChildren(...gs.map(g=>new Option(g.Name,g.PCI)));if(gs.some(g=>g.PCI===previous))$('metricGPU').value=previous;resetMetrics();}
+function resetMetrics(){metricHistory.clear();previousCPU=null;drawMetrics();}
+$('metricGPU').onchange=resetMetrics;$('resetMetrics').onclick=resetMetrics;
+function drawMetrics(){const grid=$('metricGrid');grid.replaceChildren();for(const [key,label,unit] of metricDefinitions){if(!selectedMetrics.has(key))continue;const history=metricHistory.get(key)||[],last=history.at(-1);const card=tn('div','','card metric-card'),title=tn('div','','metric-heading');title.append(tn('span',label),tn('strong',last==null?'—':last.toLocaleString(language==='qu'?'es':language,{maximumFractionDigits:2})+' '+unit));card.append(title,tn('small',last==null?'No disponible':'Muestra actual'));const graph=document.createElementNS('http://www.w3.org/2000/svg','svg');graph.setAttribute('viewBox','0 0 240 100');graph.setAttribute('class','metric-graph');graph.setAttribute('aria-hidden','true');const values=history.filter(x=>x!=null);if(values.length>1){const max=unit==='%'?100:Math.max(...values,1);let path='',pen=false;history.forEach((v,i)=>{if(v==null){pen=false;return;}path+=(pen?'L':'M')+(i*240/59)+' '+(96-92*Math.min(1,v/max))+' ';pen=true;});const line=document.createElementNS(graph.namespaceURI,'path');line.setAttribute('d',path);line.setAttribute('fill','none');line.setAttribute('stroke',key==='cpu'?'#80d969':'#a457ff');line.setAttribute('stroke-width','2');graph.append(line);}card.append(graph);grid.append(card);}}
+async function sampleMetrics(){if(currentPage!=='tests'||metricsBusy||ended)return;metricsBusy=true;try{const response=await fetch('metrics',{cache:'no-store'});if(!response.ok)throw Error('metrics');const result=await response.json(),gpu=result.GPUs[$('metricGPU').value]||{},cpu=result.CPU;let cpuUsage=null;if(previousCPU&&cpu.Total>previousCPU.Total&&cpu.Idle>=previousCPU.Idle){const delta=cpu.Total-previousCPU.Total, idle=cpu.Idle-previousCPU.Idle;if(idle<=delta)cpuUsage=100*(1-idle/delta);}previousCPU=cpu;const values={clock:gpu.Clock,voltage:gpu.Voltage,power:gpu.Power,memory:gpu.Memory,cpu:cpuUsage};for(const [key] of metricDefinitions){const history=metricHistory.get(key)||[];history.push(values[key]??null);if(history.length>60)history.shift();metricHistory.set(key,history);}drawMetrics();}catch(error){$('metricsNotice').textContent=tr('No se pudieron leer las métricas del sistema.');}finally{metricsBusy=false;}}
+function chooseMetrics(){const root=$('metricChoices');root.replaceChildren();for(const [key,label] of metricDefinitions){const row=tn('label','','pref-row');const input=document.createElement('input');input.type='checkbox';input.checked=selectedMetrics.has(key);input.onchange=()=>{if(input.checked)selectedMetrics.add(key);else selectedMetrics.delete(key);drawMetrics();};row.append(tn('span',label),input);root.append(row);}$('metricDialog').showModal();}
+$('selectMetrics').onclick=chooseMetrics;$('metricOptions').onclick=chooseMetrics;$('closeMetric').onclick=()=>$('metricDialog').close();$('gridMetrics').onclick=()=>$('metricGrid').classList.remove('list');$('listMetrics').onclick=()=>$('metricGrid').classList.add('list');drawMetrics();
+init();

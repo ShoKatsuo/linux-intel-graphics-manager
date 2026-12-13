@@ -37,6 +37,16 @@ func (m *Application) serve(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(m.r)
 		return
 	}
+	if r.Method == "GET" && p == "metrics" && product == "manager" {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(currentMetrics())
+		return
+	}
+	if r.Method == "GET" && p == "licenses" && product == "manager" {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(legalDocuments("/usr/share/doc/intel-graphics-assistant", "/usr/share/doc"))
+		return
+	}
 	if r.Method == "GET" && p == "preferences" && product == "manager" {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(loadPreferences(state))
@@ -58,9 +68,13 @@ func (m *Application) serve(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Invalid preferences", 400)
 			return
 		}
+		previous := loadPreferences(state)
 		if savePreferences(state, value) != nil {
 			http.Error(w, "Could not save preferences", 500)
 			return
+		}
+		if previous.Tray != value.Tray && m.window != nil {
+			m.window.toggleTray()
 		}
 	case "activate":
 		if m.window == nil || m.window.activate() != nil {

@@ -38,6 +38,7 @@ type Report struct {
 	RemovalNote                               string
 	Distro, Family, LastAction, Error         string
 	Results                                   map[string]string
+	MesaUpdateAvailable                       bool
 }
 type Application struct {
 	mu             sync.Mutex
@@ -255,7 +256,7 @@ func (m *Application) preflight(r Request) error {
 	return nil
 }
 func (m *Application) do(r Request) error {
-	if product == "manager" && !in([]string{"scan", "open-installer", "graphics", "compute", "media", "video", "restore-compute", "restore-media", "launch"}, r.Action) {
+	if product == "manager" && !in([]string{"scan", "open-installer", "graphics", "compute", "media", "video", "restore-compute", "restore-media", "launch", "open-font", "open-power"}, r.Action) {
 		return errors.New("Abre el asistente de actualizaciones independiente.")
 	}
 	if product == "installer" && !in([]string{"scan", "plan", "install", "reboot", "authorize"}, r.Action) {
@@ -336,6 +337,10 @@ func (m *Application) do(r Request) error {
 		return m.restore("compute")
 	case "restore-media":
 		return m.restore("media")
+	case "open-font":
+		return openDesktopSettings("font")
+	case "open-power":
+		return openDesktopSettings("power")
 	case "launch":
 		return m.launch(r)
 	case "reboot":

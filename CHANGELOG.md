@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-alpha.8
+
+- Restore full settings navigation, license viewer and real sensor metrics.
+- Persist menu, notification and tray preferences; preserve installer safety gates.
+
 ## 0.5.0-alpha.7
 
 - Clarify independent community identity, installation risks and third-party licensing in bilingual notices.

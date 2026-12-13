@@ -269,3 +269,7 @@ footer { background:#0d1322; }
 .legal-copy p {white-space:pre-wrap;margin:0;line-height:1.6;}
 
 .legal-summary {font-weight:600;color:var(--text);}
+
+/* Legal documents and diagnostics remain accessible for review. */
+body{-webkit-user-select:none;user-select:none}
+input,textarea,pre,.legal-copy,.legal-copy *{-webkit-user-select:text;user-select:text}

@@ -30,7 +30,10 @@ func installed() map[string]string {
 }
 
 type GPU struct {
+	VulkanAPI, OpenGLAPI                                 string
 	Name, ID, PCI, Node, Driver, VRAM, Temperature, Link string
+	Vendor, Revision, Subsystem, SubsystemVendor, Kind   string
+	Clock                                                *float64
 	Access                                               bool
 }
 
@@ -60,6 +63,7 @@ func gpus() []GPU {
 			g.Temperature += filepath.Base(x) + "=" + read(x) + " m°C  "
 		}
 		g.Link = read(d+"/current_link_speed") + " ×" + read(d+"/current_link_width")
+		gpuDetails(&g, d)
 		a = append(a, g)
 	}
 	return a
@@ -90,6 +94,9 @@ func allowed() error {
 func (m *Application) scan() {
 	db := installed()
 	gs := gpus()
+	if product == "manager" {
+		inspectGraphicsAPIs(gs)
+	}
 	w := []string{}
 	detected := []string{}
 	for p := range db {
@@ -160,8 +167,10 @@ func (m *Application) scan() {
 		}
 	}
 	system := systemInfo()
+	mesaUpdate := db["libgl1-mesa-dri:amd64"] != "" && candidate != "No disponible" && candidate != "(none)" && newer(candidate, db["libgl1-mesa-dri:amd64"])
 	m.mu.Lock()
 	m.r.System = system
+	m.r.MesaUpdateAvailable = mesaUpdate
 	m.r.ScannedAt = time.Now().Format(time.RFC3339)
 	m.r.ProtectionStatus = protection
 	m.r.Distro, m.r.Family = platform.ParseOS(read("/etc/os-release"))
