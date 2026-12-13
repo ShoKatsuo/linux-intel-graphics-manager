@@ -23,12 +23,16 @@ func (m *Application) launch(r Request) error {
 	if e != nil || !i.Mode().IsRegular() || i.Mode()&0111 == 0 {
 		return errors.New("Ejecutable inválido")
 	}
-	env, e := localEnv(r.Profile)
+	profile := r.Profile
+	if profile == "compute" {
+		profile = "system"
+	} // Preserve legacy saved profiles without injecting runtime paths.
+	env, e := localEnv(profile)
 	if e != nil {
 		return e
 	}
 	if r.GPU != "auto" && r.GPU != "" {
-		if r.Profile == "media" || r.Profile == "compute" {
+		if profile == "media" {
 			return errors.New("La aplicación selecciona su dispositivo de cómputo/vídeo; usa Automática")
 		}
 		found := false

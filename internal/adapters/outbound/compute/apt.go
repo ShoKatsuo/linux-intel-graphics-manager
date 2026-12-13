@@ -1,0 +1,527 @@
+// Package compute adapts the native Debian package manager to the compute use case.
+package compute
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	usecase "graphicsmanager.local/community/internal/application/compute"
+	"graphicsmanager.local/community/internal/catalog"
+	"graphicsmanager.local/community/internal/domain/aptplan"
+	domain "graphicsmanager.local/community/internal/domain/compute"
+)
+
+const Helper = "/usr/lib/intel-graphics-assistant/compute-admin"
+const Probe = "/usr/lib/intel-graphics-assistant/compute-probe"
+const native = "repository"
+const external = "upstream"
+
+var required = map[string]string{"libze1": catalog.LevelZeroVersion, "libze-intel-gpu1": catalog.ComputeVersion, "intel-opencl-icd": catalog.ComputeVersion}
+
+// Absolute command paths and a fixed environment are mandatory in the privileged adapter.
+func systemEnv() []string {
+	return []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C", "LANG=C", "DEBIAN_FRONTEND=noninteractive"}
+}
+func run(ctx context.Context, path string, args ...string) (string, error) {
+	c := exec.CommandContext(ctx, path, args...)
+	c.Env = systemEnv()
+	c.Dir = "/"
+	b, e := c.CombinedOutput()
+	return string(b), e
+}
+func AtLeast(a, b string) bool {
+	_, e := run(context.Background(), "/usr/bin/dpkg", "--compare-versions", a, "ge", b)
+	return e == nil
+}
+func db(ctx context.Context) map[string]string {
+	out, _ := run(ctx, "/usr/bin/dpkg-query", "-W", "-f=${db:Status-Abbrev}\t${Package}\t${Architecture}\t${Version}\n")
+	r := map[string]string{}
+	for _, l := range strings.Split(out, "\n") {
+		f := strings.Split(l, "\t")
+		if len(f) == 4 && strings.HasPrefix(f[0], "ii") {
+			r[f[1]+":"+f[2]] = f[3]
+		}
+	}
+	return r
+}
+func candidate(ctx context.Context, p string) string {
+	o, _ := run(ctx, "/usr/bin/apt-cache", "policy", p+":amd64")
+	for _, l := range strings.Split(o, "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(l), "Candidate: "); ok && v != "(none)" {
+			return v
+		}
+	}
+	return ""
+}
+func repoTargets(ctx context.Context, installed map[string]string) ([]string, bool) {
+	targets := []string{}
+	for _, p := range []string{"libze1", "libze-intel-gpu1", "intel-opencl-icd"} {
+		v := candidate(ctx, p)
+		old := installed[p+":amd64"]
+		if old != "" && (v == "" || AtLeast(old, v)) {
+			v = old
+		}
+		if v == "" || !AtLeast(v, required[p]) {
+			return nil, false
+		}
+		targets = append(targets, p+":amd64="+v)
+	}
+	return targets, true
+}
+func artifacts() []catalog.Artifact {
+	return append(append([]catalog.Artifact{}, catalog.Compute...), catalog.LevelZero)
+}
+func digestFile(path string) (string, error) {
+	f, e := os.Open(path)
+	if e != nil {
+		return "", e
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, e := io.Copy(h, io.LimitReader(f, 1<<30))
+	if e != nil || n >= 1<<30 {
+		return "", errors.New("invalid archive size")
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+func download(ctx context.Context, a catalog.Artifact, dest string) error {
+	client := &http.Client{Timeout: 10 * time.Minute, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+		if r.URL.Scheme != "https" || len(via) > 8 {
+			return errors.New("unsafe redirect")
+		}
+		return nil
+	}}
+	req, e := http.NewRequestWithContext(ctx, "GET", a.URL, nil)
+	if e != nil {
+		return e
+	}
+	res, e := client.Do(req)
+	if e != nil {
+		return e
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		return fmt.Errorf("download: HTTP %d", res.StatusCode)
+	}
+	f, e := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if e != nil {
+		return e
+	}
+	h := sha256.New()
+	n, e := io.Copy(io.MultiWriter(f, h), io.LimitReader(res.Body, 1<<30))
+	closeErr := f.Close()
+	if e != nil || closeErr != nil || n >= 1<<30 || hex.EncodeToString(h.Sum(nil)) != a.SHA256 {
+		return errors.New("archive checksum mismatch: " + a.Name)
+	}
+	return nil
+}
+func metadata(ctx context.Context, path string) (aptplan.Change, error) {
+	var c aptplan.Change
+	for _, f := range []struct {
+		key  string
+		dest *string
+	}{{"Package", &c.Package}, {"Architecture", &c.Arch}, {"Version", &c.New}} {
+		o, e := run(ctx, "/usr/bin/dpkg-deb", "-f", path, f.key)
+		if e != nil {
+			return c, e
+		}
+		*f.dest = strings.TrimSpace(o)
+	}
+	return c, nil
+}
+func plan(ctx context.Context, source, dir string) (domain.Plan, error) {
+	p := domain.Plan{Source: source}
+	installed := db(ctx)
+	var args []string
+	if source == native {
+		var ok bool
+		args, ok = repoTargets(ctx, installed)
+		if !ok {
+			return p, errors.New("repository candidates no longer satisfy the compute reference")
+		}
+		p.Targets = append([]string{}, args...)
+	} else if source == external {
+		for _, a := range artifacts() {
+			path := filepath.Join(dir, a.Name)
+			h, e := digestFile(path)
+			if e != nil || h != a.SHA256 {
+				return p, errors.New("unverified archive: " + a.Name)
+			}
+			c, e := metadata(ctx, path)
+			if e != nil || c.Arch != "amd64" {
+				return p, errors.New("invalid archive metadata")
+			}
+			c.Old = installed[c.Package+":"+c.Arch]
+			if e = domain.Validate([]aptplan.Change{c}, AtLeast); e != nil {
+				return p, e
+			}
+			p.Targets = append(p.Targets, c.Spec(c.New))
+			args = append(args, path)
+		}
+	} else {
+		return p, errors.New("invalid compute source")
+	}
+	simulate := func(reinstall bool) ([]aptplan.Change, error) {
+		opts := []string{"-s", "--no-remove", "--no-install-recommends", "-o", "APT::Get::AllowUnauthenticated=false"}
+		if reinstall {
+			opts = append(opts, "--reinstall")
+		}
+		opts = append(opts, "install")
+		out, e := run(ctx, "/usr/bin/apt-get", append(opts, args...)...)
+		if e != nil {
+			return nil, fmt.Errorf("APT simulation failed: %s", out)
+		}
+		return aptplan.Parse(out, installed)
+	}
+	var e error
+	p.Changes, e = simulate(false)
+	if e != nil {
+		return p, e
+	}
+	if len(p.Changes) == 0 {
+		p.Reinstall = true
+		p.Changes, e = simulate(true)
+		if e != nil {
+			return p, e
+		}
+	}
+	if e = domain.Validate(p.Changes, AtLeast); e != nil {
+		return p, e
+	}
+	return p, nil
+}
+
+type Adapter struct {
+	Log            func(string)
+	ExpectedDevice string
+}
+
+func (a Adapter) log(s string) {
+	if a.Log != nil {
+		a.Log(s)
+	}
+}
+func (a Adapter) Ready(ctx context.Context) bool {
+	installed := db(ctx)
+	for p, min := range required {
+		if v := installed[p+":amd64"]; v == "" || !AtLeast(v, min) {
+			return false
+		}
+	}
+	return a.Verify(ctx) == nil
+}
+func (a Adapter) Verify(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	out, e := run(ctx, Probe)
+	a.log(out)
+	if e != nil {
+		return fmt.Errorf("native Level Zero/OpenCL verification failed: %w", e)
+	}
+	if a.ExpectedDevice != "" && !hasDevice(out, a.ExpectedDevice) {
+		return errors.New("Level Zero did not enumerate the expected Intel GPU")
+	}
+	return nil
+}
+func hasDevice(output, id string) bool {
+	for _, line := range strings.Split(output, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && fields[0] == "LEVEL_ZERO_GPU" && fields[1] == "8086:"+strings.TrimPrefix(id, "0x") {
+			return true
+		}
+	}
+	return false
+}
+func (a Adapter) Prepare(ctx context.Context) (usecase.Prepared, error) {
+	if _, ok := repoTargets(ctx, db(ctx)); ok {
+		p, e := plan(ctx, native, "")
+		if e == nil {
+			return usecase.Prepared{Plan: p}, nil
+		}
+		a.log("Repository plan rejected: " + e.Error())
+	}
+	dir, e := os.MkdirTemp("/tmp", "iga-compute-")
+	if e != nil {
+		return usecase.Prepared{}, e
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			os.RemoveAll(dir)
+		}
+	}()
+	for _, asset := range artifacts() {
+		a.log("Verificando " + asset.Name)
+		if e = download(ctx, asset, filepath.Join(dir, asset.Name)); e != nil {
+			return usecase.Prepared{}, e
+		}
+	}
+	p, e := plan(ctx, external, dir)
+	if e != nil {
+		return usecase.Prepared{}, e
+	}
+	ok = true
+	return usecase.Prepared{Plan: p, Directory: dir}, nil
+}
+func (a Adapter) Cleanup(p usecase.Prepared) {
+	if p.Directory != "" {
+		_ = os.RemoveAll(p.Directory)
+	}
+}
+func (a Adapter) Apply(_ context.Context, p usecase.Prepared) error {
+	// Do not kill dpkg midway through an installation. The root helper has its own bounded planning context.
+	c := exec.Command("/usr/bin/pkexec", Helper, "apply", p.Plan.Source, p.Plan.Digest(), p.Directory)
+	c.Env = systemEnv()
+	for _, k := range []string{"DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS"} {
+		if v := os.Getenv(k); v != "" {
+			c.Env = append(c.Env, k+"="+v)
+		}
+	}
+	a.log("Ejecutando la transacción APT autorizada…")
+	w := &logWriter{log: a.log}
+	c.Stdout = w
+	c.Stderr = w
+	if e := c.Run(); e != nil {
+		return fmt.Errorf("compute package transaction failed: %w", e)
+	}
+	return nil
+}
+
+type logWriter struct{ log func(string) }
+
+func (w *logWriter) Write(p []byte) (int, error) { w.log(string(p)); return len(p), nil }
+
+var dirPattern = regexp.MustCompile(`^iga-compute-[0-9]+$`)
+var hashPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
+// Copy only fixed, hash-pinned artifacts from the invoking user's private staging directory.
+// Directory and file descriptors are opened without following symlinks; no root code runs from that directory.
+func copyStaged(source, dest string, uid uint32) error {
+	if filepath.Dir(source) != "/tmp" || !dirPattern.MatchString(filepath.Base(source)) {
+		return errors.New("invalid staging path")
+	}
+	fd, e := syscall.Open(source, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if e != nil {
+		return e
+	}
+	defer syscall.Close(fd)
+	var st syscall.Stat_t
+	if e = syscall.Fstat(fd, &st); e != nil || st.Uid != uid || st.Mode&0077 != 0 {
+		return errors.New("invalid staging owner or mode")
+	}
+	for _, a := range artifacts() {
+		f, e := syscall.Openat(fd, a.Name, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+		if e != nil {
+			return e
+		}
+		var info syscall.Stat_t
+		e = syscall.Fstat(f, &info)
+		if e != nil || info.Uid != uid || info.Mode&syscall.S_IFMT != syscall.S_IFREG || info.Size <= 0 || info.Size >= 1<<30 {
+			syscall.Close(f)
+			return errors.New("invalid staged file")
+		}
+		in := os.NewFile(uintptr(f), a.Name)
+		out, e := os.OpenFile(filepath.Join(dest, a.Name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+		if e != nil {
+			in.Close()
+			return e
+		}
+		h := sha256.New()
+		n, e := io.Copy(io.MultiWriter(out, h), io.LimitReader(in, 1<<30))
+		in.Close()
+		ce := out.Close()
+		if e != nil || ce != nil || n >= 1<<30 || hex.EncodeToString(h.Sum(nil)) != a.SHA256 {
+			return errors.New("staged archive verification failed")
+		}
+	}
+	return nil
+}
+
+// The APT pre-install hook checks the actual package set before dpkg receives archives.
+type transaction struct {
+	Changes []aptplan.Change
+	Hashes  map[string]string
+}
+
+func verifyArchives(ctx context.Context, manifest string, stdin io.Reader) error {
+	if filepath.Dir(filepath.Dir(manifest)) != "/tmp" || !dirPattern.MatchString(filepath.Base(filepath.Dir(manifest))) || filepath.Base(manifest) != "transaction.json" {
+		return errors.New("invalid transaction manifest")
+	}
+	i, e := os.Lstat(manifest)
+	if e != nil || !i.Mode().IsRegular() || i.Mode().Perm() != 0600 || i.Sys().(*syscall.Stat_t).Uid != 0 {
+		return errors.New("invalid transaction manifest ownership")
+	}
+	data, e := os.ReadFile(manifest)
+	if e != nil {
+		return e
+	}
+	var t transaction
+	if e = json.Unmarshal(data, &t); e != nil {
+		return e
+	}
+	expected := map[string]aptplan.Change{}
+	for _, c := range t.Changes {
+		expected[c.Spec(c.New)] = c
+	}
+	raw, e := io.ReadAll(io.LimitReader(stdin, 1<<20))
+	if e != nil || len(raw) >= 1<<20 {
+		return errors.New("invalid archive list")
+	}
+	for _, path := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if !filepath.IsAbs(path) {
+			return errors.New("invalid archive path")
+		}
+		c, e := metadata(ctx, path)
+		if e != nil {
+			return e
+		}
+		key := c.Spec(c.New)
+		if _, ok := expected[key]; !ok {
+			return errors.New("unexpected archive: " + key)
+		}
+		if h := t.Hashes[key]; h != "" {
+			actual, e := digestFile(path)
+			if e != nil || actual != h {
+				return errors.New("archive hash mismatch")
+			}
+		}
+		delete(expected, key)
+	}
+	if len(expected) != 0 {
+		return errors.New("APT archive list changed")
+	}
+	return nil
+}
+
+func rootSupported() bool {
+	b, e := os.ReadFile("/etc/os-release")
+	if e != nil || !regexp.MustCompile(`(?m)^ID="?deepin"?$`).Match(b) || !regexp.MustCompile(`(?m)^VERSION_ID="?25(\.[0-9]+)*"?$`).Match(b) {
+		return false
+	}
+	devices, _ := filepath.Glob("/sys/bus/pci/devices/*")
+	for _, d := range devices {
+		v, _ := os.ReadFile(filepath.Join(d, "vendor"))
+		id, _ := os.ReadFile(filepath.Join(d, "device"))
+		driver, _ := os.Readlink(filepath.Join(d, "driver"))
+		if strings.TrimSpace(string(v)) == "0x8086" && strings.TrimSpace(string(id)) == "0xe20b" && filepath.Base(driver) == "xe" {
+			return true
+		}
+	}
+	return false
+}
+
+// Admin is the only privileged entrypoint; it never accepts arbitrary commands or repositories.
+func Admin(args []string) error {
+	if os.Geteuid() != 0 {
+		return errors.New("administrator authorization required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	if len(args) == 2 && args[0] == "verify-archives" {
+		return verifyArchives(ctx, args[1], os.Stdin)
+	}
+	if len(args) != 4 || args[0] != "apply" || !hashPattern.MatchString(args[2]) || (args[1] != native && args[1] != external) {
+		return errors.New("invalid administrative request")
+	}
+	if !rootSupported() {
+		return errors.New("automatic native installation not validated for this system")
+	}
+	var fs syscall.Statfs_t
+	if e := syscall.Statfs("/usr", &fs); e != nil || fs.Flags&1 != 0 {
+		return errors.New("/usr is read-only; use supported system maintenance controls before retrying")
+	}
+	if out, e := run(ctx, "/usr/bin/dpkg", "--audit"); e != nil || strings.TrimSpace(out) != "" {
+		return errors.New("DPKG requires repair before driver installation")
+	}
+	dir, e := os.MkdirTemp("/tmp", "iga-compute-")
+	if e != nil {
+		return e
+	}
+	defer os.RemoveAll(dir)
+	if e = os.Chmod(dir, 0755); e != nil {
+		return e
+	}
+	if args[1] == external {
+		uid, e := strconv.ParseUint(os.Getenv("PKEXEC_UID"), 10, 32)
+		if e != nil || uid == 0 {
+			return errors.New("invalid polkit invoking user")
+		}
+		if e = copyStaged(args[3], dir, uint32(uid)); e != nil {
+			return e
+		}
+	} else if args[3] != "" {
+		return errors.New("unexpected staging directory")
+	}
+	p, e := plan(ctx, args[1], dir)
+	if e != nil {
+		return e
+	}
+	if p.Digest() != args[2] {
+		return errors.New("APT plan changed after approval; analyze again")
+	}
+	if len(p.Changes) == 0 {
+		return errors.New("empty approved transaction")
+	}
+	t := transaction{Changes: p.Changes, Hashes: map[string]string{}}
+	installArgs := []string{}
+	if p.Source == external {
+		for _, a := range artifacts() {
+			path := filepath.Join(dir, a.Name)
+			c, e := metadata(ctx, path)
+			if e != nil {
+				return e
+			}
+			t.Hashes[c.Spec(c.New)] = a.SHA256
+			installArgs = append(installArgs, path)
+		}
+	} else {
+		installArgs = append(installArgs, p.Targets...)
+	}
+	// Pin every dependency selected by the reviewed plan. Local archive arguments already pin their versions.
+	for _, c := range p.Changes {
+		if t.Hashes[c.Spec(c.New)] == "" && !contains(installArgs, c.Spec(c.New)) {
+			installArgs = append(installArgs, c.Spec(c.New))
+		}
+	}
+	manifest := filepath.Join(dir, "transaction.json")
+	data, e := json.Marshal(t)
+	if e != nil {
+		return e
+	}
+	if e = os.WriteFile(manifest, data, 0600); e != nil {
+		return e
+	}
+	options := []string{"--no-remove", "--no-install-recommends", "--assume-yes", "-o", "APT::Get::AllowUnauthenticated=false", "-o", "DPkg::Pre-Install-Pkgs::=" + Helper + " verify-archives " + manifest}
+	if p.Reinstall {
+		options = append(options, "--reinstall")
+	}
+	options = append(options, "install")
+	c := exec.Command("/usr/bin/apt-get", append(options, installArgs...)...)
+	c.Env = systemEnv()
+	c.Dir = "/"
+	c.Stdout = os.Stdout
+	c.Stderr = os.Stderr
+	return c.Run()
+}
+func contains(values []string, want string) bool {
+	for _, v := range values {
+		if v == want {
+			return true
+		}
+	}
+	return false
+}

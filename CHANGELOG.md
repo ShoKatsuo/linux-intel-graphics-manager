@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-alpha.11
+
+- Install and repair the native compute stack through a reviewed APT transaction and restricted administrative helper.
+- Verify native Level Zero and OpenCL enumeration without application-specific launchers or profiles.
+- Preserve existing isolated runtimes and remove application-specific diagnostics from the product.
+
 ## 0.5.0-alpha.10
 
 - Query Xe local memory through the Linux DRM UAPI; distinguish hardware specifications and privileged usage accounting.

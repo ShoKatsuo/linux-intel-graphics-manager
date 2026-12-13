@@ -13,7 +13,8 @@
 | Intel Media Driver 26.3.5 | MIT, BSD and component-specific terms | Upstream source; non-free kernels disabled for new builds |
 | LibVA 2.24.1 | MIT and other notices | Upstream source |
 | vainfo | MIT and other notices | Extracted distribution package, retain copyright |
-| Level Zero | MIT | System loader and upstream driver |
+| Level Zero Loader 1.36.0 | MIT and package notices | Upstream libze1 DEB; verified SHA-256, exact binary audit pending |
+| OpenCL ICD loader | Package-specific notices | Distribution package; verify exact copyright metadata |
 | Linux kernel, DRM | GPL-2.0-only and per-file terms | External system |
 | FFmpeg | LGPL/GPL depending on build | External program; codec patent review required before redistribution |
 | APT, DPKG, GCC, Bash, Git | GPL-family and exceptions | External tools |

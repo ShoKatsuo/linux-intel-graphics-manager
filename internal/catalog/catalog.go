@@ -6,6 +6,7 @@ const (
 	MediaVersion      = "26.3.5"
 	ComputeIGCVersion = "2.32.7"
 	ComputeVersion    = "26.14.37833.4"
+	LevelZeroVersion  = "1.36.0"
 	MesaReference     = "26.1.6-1deepin2"
 	VulkanReference   = "1.4.309.0-1"
 )
@@ -23,6 +24,8 @@ var Compute = []Artifact{
 	{"libigdgmm12_22.9.0_amd64.deb", "https://github.com/intel/compute-runtime/releases/download/26.14.37833.4/libigdgmm12_22.9.0_amd64.deb", "9d712f71c18baee076de9961dda71e8089291e1bd0deb5d649ab5ba5de114f97"},
 	{"libze-intel-gpu1_26.14.37833.4-0_amd64.deb", "https://github.com/intel/compute-runtime/releases/download/26.14.37833.4/libze-intel-gpu1_26.14.37833.4-0_amd64.deb", "34ce5791160d87ce6d54edb558a4030858ee1dad2afb067b9c5c58d4cde774c6"},
 }
+var LevelZero = Artifact{"libze1_1.36.0+u22.04_amd64.deb", "https://github.com/oneapi-src/level-zero/releases/download/v1.36.0/libze1_1.36.0+u22.04_amd64.deb", "bf1b5e53442cbc062ef1805da0bb5b67e730e779cec8e3a9092e12c734fc726c"}
+
 var Media = []Source{
 	{"gmm", "https://github.com/intel/gmmlib/archive/refs/tags/intel-gmmlib-22.10.2.tar.gz", "94d0038ef92bb65b86d08f004197c56f8d81f82f9ac7a25c202a88afd653a30b", ".tar.gz"},
 	{"va", "https://github.com/intel/libva/releases/download/2.24.1/libva-2.24.1.tar.bz2", "eec6050b52876f229bd35e9df17cd31a06785e18e6f7990c445b584628483d67", ".tar.bz2"},

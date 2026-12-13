@@ -76,11 +76,6 @@ func inspectGraphicsAPIs(gs []GPU) {
 	}
 	vulkan := probeOutput(baseEnv(), "vulkaninfo", "--summary")
 	cl := probeOutput(baseEnv(), "clinfo", "--raw")
-	if env, e := localEnv("compute"); e == nil {
-		if out := probeOutput(env, "clinfo", "--raw"); out != "" {
-			cl = out
-		}
-	}
 	for i := range gs {
 		g := &gs[i]
 		g.VulkanAPI = parseVulkanAPI(vulkan, g.ID)

@@ -15,7 +15,7 @@ El servicio `builder` ejecuta formato, vet, pruebas, cobertura, race y empaqueta
 
 Para automatización, `docker compose up --build --exit-code-from builder` propaga el código de salida. `docker compose down` retira los contenedores y conserva los archivos generados.
 
-Para probar en un equipo compatible, copia solamente el DEB generado y su `SHA256SUMS`. Verifica el checksum e instálalo mediante el gestor de paquetes gráfico o `sudo apt install ./<nombre-del-paquete>.deb`. Ejecuta el asistente desde el menú sin sudo. El DEB actualiza ambos ejecutables. Si vienes de una versión anterior a alpha.9, cierra ambas ventanas y ejecuta `/usr/bin/intel-graphics-installer --migrate-manager` una sola vez como usuario normal para retirar el acceso antiguo reconocido. El diagnóstico APT y los controladores locales son funcionalidades de desarrollo, no una actualización de sistema aprobada para producción.
+Para probar en un equipo compatible, copia solamente el DEB generado y su `SHA256SUMS`. Verifica el checksum e instálalo mediante el gestor de paquetes gráfico o `sudo apt install ./<nombre-del-paquete>.deb`. Ejecuta el asistente desde el menú sin sudo. El DEB actualiza ambos ejecutables. Si vienes de una versión anterior a alpha.9, cierra ambas ventanas y ejecuta `/usr/bin/intel-graphics-installer --migrate-manager` una sola vez como usuario normal para retirar el acceso antiguo reconocido. El diagnóstico APT y la reparación nativa de cómputo son funcionalidades experimentales, no una actualización aprobada para producción.
 
 ## Estructura
 
@@ -25,7 +25,8 @@ Para probar en un equipo compatible, copia solamente el DEB generado y su `SHA25
 | `cmd/manager` | Entrada independiente del administrador |
 | `internal/app` | Orquestación, inventario, acceso a procesos, sesiones, runtimes y recuperación |
 | `internal/domain` | Reglas puras de planificación y comparación de versiones |
-| `internal/application/updates` | Caso de uso y puertos de consulta de versiones |
+| `internal/application` | Casos de uso y puertos de versiones y cómputo |
+| `cmd/compute-admin` | Entrada privilegiada acotada para APT |
 | `internal/adapters/outbound` | APT, publicaciones oficiales y migración de acceso |
 | `internal/platform` | Detección de distribución y familia |
 | `internal/catalog` | Referencias de controladores y hashes |
@@ -54,7 +55,7 @@ Consulta [docs/quality.md](docs/quality.md) para configurar las credenciales y e
 
 ## Seguridad
 
-No ejecutamos el frontend como root. La instalación del DEB y la ejecución del asistente son operaciones distintas; no hay scripts de mantenedor que ejecuten un segundo APT. La actualización de Mesa y los cambios privilegiados quedan bloqueados en esta alfa hasta implementar y auditar un servicio de instalación con autorización gráfica Polkit y plan validado. Se mantienen la planificación APT, las pruebas locales y la instalación del manager por usuario. No se eliminan automáticamente aplicaciones ni datos de Steam. Los controladores del sistema no se cambian en esta versión.
+No ejecutamos el frontend como root. La instalación del DEB y la ejecución del asistente son operaciones distintas; no hay scripts de mantenedor que ejecuten un segundo APT. La reparación nativa de cómputo usa una autorización Polkit específica, un plan APT acotado y validación de los archivos antes de DPKG. No se autorizan eliminaciones, reducciones de versión ni cambios ajenos a la lista de paquetes permitida. Mesa y la restauración de paquetes del sistema siguen bloqueadas. La transacción no es un respaldo atómico; conserva un punto de recuperación. El resto del sistema y las aplicaciones personales no se modifican intencionalmente.
 
 El código original se distribuye bajo [Apache-2.0](LICENSE). Los controladores y dependencias conservan sus licencias; consulta [software de terceros](docs/third-party.md) y [NOTICE](NOTICE). El proyecto no está afiliado ni respaldado por Intel. El software se proporciona sin garantías en la medida permitida por la ley.
 

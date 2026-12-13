@@ -4,10 +4,11 @@ Section: utils
 Priority: optional
 Architecture: amd64
 Maintainer: Linux Graphics Assistant contributors
-Depends: apt, dpkg, libgtk-3-0, libwebkit2gtk-4.1-0, polkitd | policykit-1
+Depends: apt, dpkg, libgtk-3-0, libwebkit2gtk-4.1-0, polkitd | policykit-1, pkexec | policykit-1
 Recommends: libnotify-bin, vulkan-tools, mesa-utils, clinfo
 Description: Community assistant for Intel graphics (development preview)
  Installs a graphical diagnostic and update planning assistant. The manager
  is included as a separate executable, updated by the same package.
- System-level driver mutations are disabled pending an audited helper.
+ Native compute package repair is experimental and uses a dedicated
+ privileged helper; other system-level driver mutations remain disabled.
  Independent project; not affiliated with Intel.

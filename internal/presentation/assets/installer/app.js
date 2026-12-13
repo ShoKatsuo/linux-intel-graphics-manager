@@ -87,14 +87,14 @@ function update(r) {
     text('adminStatus', r.AdminStatus);
     text('protectionStatus', r.ProtectionStatus);
     list('gpus', (r.GPUs || []).map(g => g.Name + ' · ' + g.Driver + ' · ' + g.PCI));
-    text('compat', r.Supported ? 'Equipo reconocido para la instalación de controladores locales.' : 'Diagnóstico disponible. La instalación de controladores aún no está habilitada para este equipo.');
+    text('compat', r.Supported ? 'Equipo reconocido para la instalación de controladores.' : 'Diagnóstico disponible. La instalación de controladores aún no está habilitada para este equipo.');
     $('compat').className = r.Supported ? 'good' : 'warn';
     list('warnings', (r.Warnings || []).length ? r.Warnings : [busy && r.LastAction === 'scan' ? 'Analizando dispositivos…' : 'No se detectaron problemas de acceso a las GPU.']);
     const p = r.Packages || {};
     text('inventory', Object.entries(p).map(([key, value]) => key + ': ' + (value || 'No detectado')).join('\n'));
     text('oldmesa', p.Mesa || 'No detectado');
     text('candidate', r.GraphicsTarget || p['Mesa candidato APT'] || 'Por comprobar');
-    text('oldcompute', p['Compute local'] || '—');
+    text('oldcompute', p['Compute sistema'] || 'No instalado en el sistema');
     text('oldmedia', p['Media local'] || '—');
     text('oldmanager', r.Installed ? (r.PackageVersion || 'Instalado') : 'No instalado');
     for (const [id,target] of [['compute','computeTarget'],['media','mediaTarget']]) {

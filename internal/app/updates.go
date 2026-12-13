@@ -22,7 +22,7 @@ func updateComponents(db map[string]string) []domain.Component {
 		{ID: "compute", Name: "Intel Compute Runtime", Package: "intel-opencl-icd:amd64", Reference: catalog.ComputeVersion},
 		{ID: "media", Name: "Intel Media Driver", Package: mediaPackage, Reference: catalog.MediaVersion},
 		{ID: "igc", Name: "Intel Graphics Compiler", Package: "intel-igc-core-2:amd64", Reference: catalog.ComputeIGCVersion},
-		{ID: "levelzero", Name: "oneAPI Level Zero (loader)", Package: "libze1:amd64"},
+		{ID: "levelzero", Name: "oneAPI Level Zero (loader)", Package: "libze1:amd64", Reference: catalog.LevelZeroVersion},
 		{ID: "gmm", Name: "Intel GmmLib", Package: "libigdgmm12:amd64"},
 		{ID: "libva", Name: "LibVA", Package: "libva2:amd64"},
 	}

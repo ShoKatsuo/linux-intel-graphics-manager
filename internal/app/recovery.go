@@ -24,10 +24,10 @@ func (m *Application) restore(kind string) error {
 	if kind == "mesa" {
 		return errSystemChangesDisabled
 	}
-	p, probe := compute, m.computeTest
-	if kind == "media" {
-		p, probe = media, m.mediaTest
+	if kind != "media" {
+		return errors.New("La recuperación de cómputo nativo corresponde al gestor de paquetes del sistema.")
 	}
+	p, probe := media, m.mediaTest
 	if !safeRoot(p) || (exists(p) && !recognizedLocal(p, kind) && !legacyLayout(p, kind)) {
 		return errors.New("Instalación actual no reconocida; se conserva")
 	}

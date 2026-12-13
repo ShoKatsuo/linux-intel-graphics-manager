@@ -128,14 +128,14 @@ func (m *Application) scan() {
 			candidate = row.Candidate
 		}
 	}
-	p := map[string]string{"Sistema": read("/etc/os-release"), "Mesa": db["libgl1-mesa-dri:amd64"], "Mesa candidato APT": candidate, "Vulkan Loader": db["libvulkan1:amd64"], "LibVA sistema": db["libva2:amd64"], "Media sistema": db["intel-media-va-driver-non-free:amd64"], "Compute local": "No detectado", "Media local": "No detectado", "Aplicaciones y bibliotecas detectadas (sin implicar conflicto)": strings.Join(detected, ", ")}
+	p := map[string]string{"Sistema": read("/etc/os-release"), "Mesa": db["libgl1-mesa-dri:amd64"], "Mesa candidato APT": candidate, "Vulkan Loader": db["libvulkan1:amd64"], "LibVA sistema": db["libva2:amd64"], "Media sistema": db["intel-media-va-driver-non-free:amd64"], "Compute local": "No detectado", "Compute sistema": db["libze-intel-gpu1:amd64"], "Level Zero Loader": db["libze1:amd64"], "OpenCL Intel sistema": db["intel-opencl-icd:amd64"], "Media local": "No detectado", "Aplicaciones y bibliotecas detectadas (sin implicar conflicto)": strings.Join(detected, ", ")}
 	for _, row := range updates.Components {
 		if row.ID == "media" {
 			p["Media sistema"] = row.Installed
 		}
 	}
 	if exists(compute + "/usr") {
-		p["Compute local"] = catalog.ComputeVersion + " · presente"
+		p["Compute local"] = catalog.ComputeVersion + " · copia aislada (no indica disponibilidad nativa)"
 	}
 	if exists(media + "/.validated") {
 		p["Media local"] = catalog.MediaVersion + " · validación anterior"

@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 )
 
@@ -19,40 +18,7 @@ func localEnv(kind string) ([]string, error) {
 		}
 		return append(e, "LD_LIBRARY_PATH="+media+"/lib", "LIBVA_DRIVERS_PATH="+media+"/lib/dri", "LIBVA_DRIVER_NAME=iHD"), nil
 	}
-	if kind == "compute" {
-		d := findFile(compute+"/usr", "libze_intel_gpu.so.1")
-		icd := findFile(compute+"/usr", "libigdrcl.so")
-		if d == "" || icd == "" {
-			return nil, errors.New("Compute local incompleto")
-		}
-		dirs := map[string]bool{}
-		filepath.WalkDir(compute+"/usr", func(p string, x os.DirEntry, e error) error {
-			if e == nil && !x.IsDir() && strings.Contains(x.Name(), ".so") {
-				dirs[filepath.Dir(p)] = true
-			}
-			return nil
-		})
-		ls := []string{}
-		for x := range dirs {
-			ls = append(ls, x)
-		}
-		sort.Strings(ls)
-		v := filepath.Join(state, "opencl-vendors")
-		if er := mkdir(v); er != nil {
-			return nil, er
-		}
-		if er := os.WriteFile(v+"/intel.icd", []byte(icd+"\n"), 0600); er != nil {
-			return nil, er
-		}
-		// The standalone Blender repair only publishes a loader after Cycles enumerates a device.
-		loaderRoot := filepath.Join(home, ".local/opt/intel-level-zero/1.36.0")
-		if read(filepath.Join(loaderRoot, ".validated")) == "bf1b5e53442cbc062ef1805da0bb5b67e730e779cec8e3a9092e12c734fc726c" {
-			if loader := findFile(loaderRoot, "libze_loader.so.1"); loader != "" {
-				ls = append([]string{filepath.Dir(loader)}, ls...)
-			}
-		}
-		return append(e, "LD_LIBRARY_PATH="+strings.Join(ls, ":"), "ZE_ENABLE_ALT_DRIVERS="+d, "ZEL_ALT_DRIVERS="+d, "OCL_ICD_VENDORS="+v), nil
-	}
+
 	return e, nil
 }
 func findFile(root, name string) string {
@@ -102,66 +68,6 @@ func (m *Application) mediaTest() error {
 		}
 	}
 	return os.WriteFile(media+"/.validated", []byte("validated\n"), 0600)
-}
-func (m *Application) computeTest() error {
-	env, e := localEnv("compute")
-	if e != nil {
-		return e
-	}
-	for _, n := range []string{"libze_intel_gpu.so.1", "libigdrcl.so"} {
-		p := findFile(compute+"/usr", n)
-		o, e := capture("", env, "ldd", p)
-		m.log(o)
-		if e != nil || strings.Contains(o, "not found") {
-			return errors.New("Dependencias Compute incompletas")
-		}
-	}
-	if probe := compute + "/.intel-gpu-tools-v1/gpu-test"; exists(probe) {
-		m.log("Ejecutando prueba de memoria Level Zero existente.")
-		return m.run("", env, "timeout", "60", probe, "8086:e20b")
-	}
-	m.log("Bibliotecas enlazables. No se ha ejecutado un kernel; la prueba completa requiere un comprobador de API en la próxima revisión.")
-	return nil
-}
-func (m *Application) buildCompute() error {
-	if o, _ := capture("", nil, "ldconfig", "-p"); !strings.Contains(o, "libze_loader.so.1") {
-		if e := m.deps([]string{"libze1"}); e != nil {
-			return e
-		}
-	}
-	t, e := os.MkdirTemp(state, "compute-")
-	if e != nil {
-		return e
-	}
-	defer os.RemoveAll(t)
-	if e = mkdir(compute); e != nil {
-		return e
-	}
-	packages := make([]string, 0, len(catalog.Compute))
-	for _, artifact := range catalog.Compute {
-		f := artifact.Name
-		m.status("Descargando y verificando " + f)
-		if e = fetch(artifact.URL, artifact.SHA256, t+"/"+f); e != nil {
-			return e
-		}
-		pkg, err := capture("", nil, "dpkg-deb", "-f", t+"/"+f, "Package")
-		if err != nil || !regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]+$`).MatchString(strings.TrimSpace(pkg)) {
-			return errors.New("Invalid upstream package name")
-		}
-		packages = append(packages, strings.TrimSpace(pkg))
-		if e = m.run("", nil, "dpkg-deb", "-x", t+"/"+f, compute); e != nil {
-			return e
-		}
-	}
-	for _, pkg := range packages {
-		if e = preserveDebCopyright(compute, pkg, filepath.Join(compute, "licenses", pkg)); e != nil {
-			return e
-		}
-	}
-	if e = os.WriteFile(compute+"/.igm-compiled", []byte(version), 0600); e != nil {
-		return e
-	}
-	return m.computeTest()
 }
 func (m *Application) buildMedia() error {
 	if e := m.deps(mediaDeps); e != nil {
@@ -246,16 +152,10 @@ func (m *Application) local(kind, mode string) error {
 	if e := allowed(); e != nil {
 		return e
 	}
-	p := compute
-	probe := m.computeTest
-	build := m.buildCompute
-	marker := "/.igm-compiled"
-	if kind == "media" {
-		p = media
-		probe = m.mediaTest
-		build = m.buildMedia
-		marker = "/.compiled-v2"
+	if kind != "media" {
+		return errors.New("Only the isolated media runtime uses local installation")
 	}
+	p, probe, build, marker := media, m.mediaTest, m.buildMedia, "/.compiled-v2"
 	if kind == "media" && mode != "clean" && !exists(p) && m.nativeMediaOK() {
 		m.log("iHD del sistema operativo validado para B580; no se instala una copia local.")
 		return nil

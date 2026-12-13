@@ -35,11 +35,11 @@ func TestPreferencesRoundTrip(t *testing.T) {
 
 func TestSavedProfiles(t *testing.T) {
 	dir := t.TempDir()
-	p := preferences{Language: "es", Theme: "auto", Profiles: []savedProfile{{Name: "Blender", Path: "/opt/blender/blender", Mode: "compute", GPU: "auto"}}}
+	p := preferences{Language: "es", Theme: "auto", Profiles: []savedProfile{{Name: "Example", Path: "/opt/example/application", Mode: "compute", GPU: "auto"}}}
 	if e := savePreferences(dir, p); e != nil {
 		t.Fatal(e)
 	}
-	if !reflect.DeepEqual(loadPreferences(dir), p) {
+	if !reflect.DeepEqual(loadPreferences(dir), normalizeProfiles(p)) {
 		t.Fatal("profile lost")
 	}
 	p.Profiles[0].Path = "relative"

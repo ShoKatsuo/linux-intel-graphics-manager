@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	computeadapter "graphicsmanager.local/community/internal/adapters/outbound/compute"
 	hw "graphicsmanager.local/community/internal/adapters/outbound/hardware"
 	"graphicsmanager.local/community/internal/domain/aptplan"
 	domain "graphicsmanager.local/community/internal/domain/updates"
@@ -161,7 +162,7 @@ func (m *Application) preflight(r Request) error {
 	plan := m.r.Plan
 	m.mu.Unlock()
 	if r.Mesa && r.Mode == "clean" {
-		plan += "\nMesa: solo se comprueba la actualización. La instalación limpia se aplica a controladores locales."
+		plan += "\nMesa: solo se comprueba la actualización. La instalación limpia se aplica al controlador multimedia local."
 	}
 	if !r.Mesa {
 		plan = "Mesa: se conserva sin cambios."
@@ -205,26 +206,15 @@ func (m *Application) preflight(r Request) error {
 		return nil
 	}
 	if r.Compute {
-		if r.Mode == "clean" && exists(compute) {
-			if !safeRoot(compute) || (!recognizedLocal(compute, "compute") && !legacyLayout(compute, "compute")) {
-				m.mu.Lock()
-				m.r.ComputeBlocked = true
-				m.mu.Unlock()
-				return errors.New("El directorio de cómputo anterior es desconocido. Se conserva; puedes omitir este componente.")
-			}
-			if !managedLocal(compute, "compute") {
-				plan += "\nCómputo: instalación externa reconocida por estructura; se pedirá autorización para conservarla en una copia antes de reinstalar."
-			}
+		if !has("pkexec") || !exists(computeadapter.Helper) || !exists(computeadapter.Probe) {
+			m.mu.Lock()
+			m.r.ComputeBlocked = true
+			m.mu.Unlock()
+			return errors.New("Falta el servicio de instalación nativa o la autorización Polkit.")
 		}
-		if exists(compute+"/usr") && r.Mode != "clean" {
-			plan += "\nCómputo: instalación local presente, se comprobará."
-		} else {
-			plan += "\nCómputo: catálogo local verificado por hash; se conservarán bibliotecas del sistema."
-			if o, _ := capture("", nil, "ldconfig", "-p"); !strings.Contains(o, "libze_loader.so.1") {
-				if e := checkDeps([]string{"libze1"}, "compute"); e != nil {
-					return e
-				}
-			}
+		plan += "\nCómputo: Level Zero, OpenCL y dependencias mediante APT. Primero se comprueba el entorno nativo; si requiere reparación se mostrará el plan exacto y se pedirá autorización. No se eliminarán paquetes ni se reducirán versiones."
+		if r.Mode == "clean" {
+			plan += "\nLa opción limpia no desinstala los paquetes de cómputo del sistema; se conserva una instalación nativa compatible."
 		}
 	}
 	if r.Media {
@@ -260,7 +250,7 @@ func (m *Application) preflight(r Request) error {
 	return nil
 }
 func (m *Application) do(r Request) error {
-	if product == "manager" && !in([]string{"scan", "check-updates", "open-installer", "graphics", "compute", "media", "video", "restore-compute", "restore-media", "launch", "open-font", "open-power", "open-display", "oneapi"}, r.Action) {
+	if product == "manager" && !in([]string{"scan", "check-updates", "open-installer", "graphics", "compute", "media", "video", "restore-media", "launch", "open-font", "open-power", "open-display"}, r.Action) {
 		return errors.New("Abre el asistente de actualizaciones independiente.")
 	}
 	if product == "installer" && !in([]string{"scan", "check-updates", "plan", "install", "reboot", "authorize"}, r.Action) {
@@ -320,7 +310,7 @@ func (m *Application) do(r Request) error {
 		}
 		tasks := []installTask{
 			{"Graphics Driver (Mesa / Vulkan)", r.Mesa, func() error { return nil }},
-			{"Intel Compute Runtime", r.Compute, func() error { return m.local("compute", r.Mode) }},
+			{"Intel Compute Runtime", r.Compute, func() error { return m.installNativeCompute() }},
 			{"Intel Media Driver", r.Media, func() error { return m.local("media", r.Mode) }},
 			{"Graphics Software", r.InstallManager && product == "installer", installManager},
 		}
@@ -338,12 +328,8 @@ func (m *Application) do(r Request) error {
 		return m.video()
 	case "restore-mesa":
 		return m.restore("mesa")
-	case "restore-compute":
-		return m.restore("compute")
 	case "restore-media":
 		return m.restore("media")
-	case "oneapi":
-		return m.oneAPITest(r.App)
 	case "open-display":
 		return openDesktopSettings("display")
 	case "open-font":

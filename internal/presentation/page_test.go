@@ -164,12 +164,15 @@ func TestSharedUpdateReport(t *testing.T) {
 
 func TestManagerNativeHardwareAndDiagnostics(t *testing.T) {
 	p := Page("manager", "test")
-	for _, x := range []string{`id="profileCards"`, `id="profileSearch"`, `id="videoPreview"`, `id="displayChoices"`, `id="resultIcon"`, `data-action="oneapi"`, `VRAM disponible (estimación)`} {
+	for _, x := range []string{`id="profileCards"`, `id="profileSearch"`, `id="videoPreview"`, `id="displayChoices"`, `id="resultIcon"`, `data-action="compute"`, `VRAM disponible (estimación)`} {
 		if !strings.Contains(p, x) {
 			t.Fatal(x)
 		}
 	}
 	if strings.Contains(p, `['Versión de API D3D',`) || strings.Contains(p, `['Versión del modelo de sombreador',`) {
 		t.Fatal("Windows-only fields")
+	}
+	if strings.Contains(strings.ToLower(p), "blender") || strings.Contains(p, `data-action="oneapi"`) {
+		t.Fatal("application-specific coupling")
 	}
 }

@@ -51,14 +51,23 @@ func loadPreferences(dir string) preferences {
 	if err != nil || json.Unmarshal(data, &p) != nil || !validPreferences(p) {
 		return fallback
 	}
-	return p
+	return normalizeProfiles(p)
 }
 
+func normalizeProfiles(p preferences) preferences {
+	p.Profiles = append([]savedProfile(nil), p.Profiles...)
+	for i := range p.Profiles {
+		if p.Profiles[i].Mode == "compute" {
+			p.Profiles[i].Mode = "system"
+		}
+	}
+	return p
+}
 func savePreferences(dir string, p preferences) error {
 	if !validPreferences(p) {
 		return errors.New("invalid preferences")
 	}
-	data, err := json.Marshal(p)
+	data, err := json.Marshal(normalizeProfiles(p))
 	if err != nil {
 		return err
 	}

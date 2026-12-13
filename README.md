@@ -10,14 +10,14 @@ An independent graphics driver setup and management project for Linux, initially
 
 - Detects Linux distributions, Intel GPUs and installed graphics components.
 - Plans APT transactions, checks multiarch compatibility, and previews conflicts without removing applications.
-- Installs or validates supported local compute and video runtimes. Both desktop programs are delivered in the same DEB.
-- Offers local recovery and per-application GPU profiles. System-wide driver changes and system package rollback are disabled pending a security review.
+- Repairs the native compute stack through a restricted APT helper and validates the supported local video runtime. Both desktop programs are delivered in the same DEB.
+- Offers local recovery and per-application GPU profiles. Experimental native compute changes require a separate approved transaction; other system-wide driver changes and system package rollback remain disabled.
 
 ## Compatibility
 
 | Platform | Status |
 | --- | --- |
-| Deepin 25, AMD64, Arc B580, `xe` | Experimental local runtime setup and diagnostics |
+| Deepin 25, AMD64, Arc B580, `xe` | Experimental native compute repair, local media setup and diagnostics |
 | Debian, Ubuntu, Linux Mint and other APT-based distributions | Detection and planning research; not certified for installation |
 | Fedora, Arch, Manjaro | Distribution detection; installation backend not implemented |
 

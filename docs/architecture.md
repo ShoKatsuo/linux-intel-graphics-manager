@@ -23,9 +23,9 @@ The existing installer workflow remains a legacy adapter/orchestrator, to be ext
 
 El asistente coordina preinstalación, configuración, instalación y finalización. El manager delega cambios de controladores al asistente. Sus sesiones son independientes; el bloqueo de operaciones es compartido para no ejecutar instalaciones simultáneas. Los perfiles actuales son locales al proceso iniciado. Se conserva el directorio de estado de las versiones anteriores para no perder respaldos.
 
-## Instalación segura: trabajo pendiente
+## Instalación nativa de cómputo (experimental)
 
-Un servicio root separado deberá recibir solicitudes estructuradas, autorizar operaciones concretas con Polkit, validar de nuevo distribución y plan usando fuentes confiables, descargar en almacenamiento controlado por root y comprobar firmas/hashes, conservar respaldo y detectar cambios concurrentes. No debe aceptar comandos, rutas o variables arbitrarias desde el frontend. No usar scripts DEB de posinstalación para ejecutar APT dentro de APT. Hasta que exista ese servicio, esta alfa no realiza mutaciones APT ni restauraciones de Mesa. Los cambios de controladores locales requieren una sesión de usuario y las dependencias ya disponibles.
+`domain/compute` valida el alcance de la transacción y su identidad; `application/compute` coordina planificación, consentimiento y comprobación. `adapters/outbound/compute` integra APT y el comprobador nativo. `cmd/compute-admin` es el único punto de entrada privilegiado y no ejecuta comandos proporcionados por el frontend. Polkit exige autorización específica. Se comprueba de nuevo el equipo, la propiedad de los archivos temporales, sus hashes, el plan y los archivos que APT entrega a DPKG. No hay rutas globales de bibliotecas inyectadas ni dependencias de aplicaciones de terceros. La reparación está limitada a Deepin 25 / B580 / xe. APT no garantiza rollback atómico; el código requiere auditoría independiente y pruebas de integración antes de publicar. Mesa y otros cambios APT permanecen bloqueados.
 
 ## Deuda técnica explícita
 
