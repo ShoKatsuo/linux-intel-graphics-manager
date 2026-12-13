@@ -2,95 +2,64 @@ package app
 
 import (
 	"errors"
-	"fmt"
-	"os"
-	"strconv"
-	"strings"
-	"time"
+	computeadapter "graphicsmanager.local/community/internal/adapters/outbound/compute"
 )
 
-const adminAction = "org.linuxgraphicsassistant.prepare"
-const preparationSession = 60 * time.Minute
-
-// Include the process start time and UID to avoid PID-reuse ambiguity.
-func polkitSubject(stat string, pid, uid int) (string, error) {
-	end := strings.LastIndex(stat, ")")
-	if end < 0 {
-		return "", errors.New("invalid process stat")
-	}
-	fields := strings.Fields(stat[end+1:])
-	if len(fields) < 20 {
-		return "", errors.New("missing process start time")
-	}
-	start, err := strconv.ParseUint(fields[19], 10, 64)
-	if err != nil || start == 0 {
-		return "", errors.New("invalid process start time")
-	}
-	return fmt.Sprintf("%d,%d,%d", pid, start, uid), nil
+type administrativeSession interface {
+	Alive() bool
+	Run(...string) error
+	Close()
 }
 
-var errAdminRequired = errors.New("Se requiere autorización administrativa para instalar. Solicita autorización nuevamente.")
-
-func checkAdmin(interactive bool) error {
-	subject, err := polkitSubject(read("/proc/self/stat"), os.Getpid(), os.Getuid())
-	if err != nil {
-		return err
-	}
-	args := []string{"--action-id", adminAction, "--process", subject}
-	if interactive {
-		args = append(args, "--allow-user-interaction")
-	}
-	_, err = capture("", nil, "/usr/bin/pkcheck", args...)
-	return err
-}
+var errAdminRequired = errors.New("Se requiere autorización administrativa para continuar.")
 
 func (m *Application) setAuthorization(granted bool) {
-	status := "Se requiere autorización administrativa para instalar. Solicita autorización nuevamente."
+	status := errAdminRequired.Error()
 	if granted {
-		status = "Sesión de preparación autorizada. Los cambios del sistema requieren autorización propia."
+		status = "Sesión administrativa activa hasta cerrar el instalador."
 	}
 	m.mu.Lock()
 	m.r.AdminAuthorized = granted
-	if granted {
-		m.preparedUntil = time.Now().Add(preparationSession)
-	} else {
-		m.preparedUntil = time.Time{}
-	}
 	m.r.AdminStatus = status
 	m.mu.Unlock()
 	m.log(status)
 }
 
 func (m *Application) authorize() error {
+	if m.admin != nil && m.admin.Alive() {
+		return nil
+	}
+	if m.admin != nil {
+		m.admin.Close()
+	}
 	m.setAuthorization(false)
-	err := checkAdmin(true)
-	m.setAuthorization(err == nil)
+	session, err := computeadapter.OpenSession(m.log)
 	if err != nil {
 		return errAdminRequired
 	}
+	m.admin = session
+	m.setAuthorization(true)
 	return nil
 }
 
-// The preparation session is UI consent only. Every privileged transaction still
-// invokes the independently authorized, restricted Polkit helper.
-func (m *Application) requireAuthorization(check func(bool) error) error {
-	m.mu.Lock()
-	granted, until := m.r.AdminAuthorized, m.preparedUntil
-	m.mu.Unlock()
-	if !granted {
-		return errAdminRequired
-	}
-	if time.Now().Before(until) {
+func (m *Application) requireAuthorization() error {
+	if m.admin != nil && m.admin.Alive() {
 		return nil
 	}
-	// Renew interactively instead of silently ending a configured installation.
-	err := check(false)
-	if err != nil {
-		err = check(true)
+	m.setAuthorization(false)
+	return errAdminRequired
+}
+
+func (m *Application) adminRun(args ...string) error {
+	if product != "installer" {
+		return m.run("", nil, "/usr/bin/pkexec", append([]string{computeadapter.Helper}, args...)...)
 	}
-	m.setAuthorization(err == nil)
-	if err != nil {
-		return errAdminRequired
+	if err := m.requireAuthorization(); err != nil {
+		return err
 	}
-	return nil
+	err := m.admin.Run(args...)
+	if !m.admin.Alive() {
+		m.setAuthorization(false)
+	}
+	return err
 }

@@ -5,7 +5,9 @@ import (
 	"fmt"
 	computeadapter "graphicsmanager.local/community/internal/adapters/outbound/compute"
 	hw "graphicsmanager.local/community/internal/adapters/outbound/hardware"
+	maintenance "graphicsmanager.local/community/internal/adapters/outbound/maintenance"
 	"graphicsmanager.local/community/internal/domain/aptplan"
+	maintdomain "graphicsmanager.local/community/internal/domain/maintenance"
 	domain "graphicsmanager.local/community/internal/domain/updates"
 	"os"
 	"os/exec"
@@ -27,6 +29,7 @@ type Report struct {
 	IntegrationStatus                         string
 	AdminStatus, ProtectionStatus             string
 	AdminAuthorized                           bool
+	Maintenance                               maintenance.Status
 	GPUs                                      []GPU
 	System                                    SystemInfo
 	Displays                                  []hw.Display
@@ -56,7 +59,7 @@ type Application struct {
 	logpath        string
 	closing        bool
 	windowClosedAt time.Time
-	preparedUntil  time.Time
+	admin          administrativeSession
 	window         *windowController
 }
 
@@ -222,9 +225,14 @@ func (m *Application) do(r Request) error {
 			_ = m.authorize()
 		}
 		m.scan()
+		if product == "installer" && !testMode && m.admin != nil && m.admin.Alive() && maintenance.StatusNow(nil).Phase == "close-unverified" {
+			e := m.restoreProtection()
+			m.scan()
+			return e
+		}
 		return nil
 	case "refresh-indices":
-		if e := m.requireAuthorization(checkAdmin); e != nil {
+		if e := m.requireAuthorization(); e != nil {
 			return e
 		}
 		if e := m.refreshRepositories(); e != nil {
@@ -239,7 +247,7 @@ func (m *Application) do(r Request) error {
 		return m.authorize()
 	case "plan":
 		if product == "installer" {
-			if e := m.requireAuthorization(checkAdmin); e != nil {
+			if e := m.requireAuthorization(); e != nil {
 				return e
 			}
 			return m.preflight(r)
@@ -250,7 +258,7 @@ func (m *Application) do(r Request) error {
 			if !r.AcceptTerms {
 				return errors.New("Debes aceptar los términos antes de instalar.")
 			}
-			if e := m.requireAuthorization(checkAdmin); e != nil {
+			if e := m.requireAuthorization(); e != nil {
 				return e
 			}
 			if e := m.preflight(r); e != nil {
@@ -262,7 +270,7 @@ func (m *Application) do(r Request) error {
 			if needsRoot {
 				return errSystemChangesDisabled
 			}
-			if e := m.requireAuthorization(checkAdmin); e != nil {
+			if e := m.requireAuthorization(); e != nil {
 				return e
 			}
 		}
@@ -272,6 +280,12 @@ func (m *Application) do(r Request) error {
 		if r.Mesa || r.Compute || r.Media {
 			if e := allowed(); e != nil {
 				return e
+			}
+		}
+		if product == "installer" && (r.Mesa || r.Compute || r.Media) {
+			ms := maintenance.StatusNow(nil)
+			if maintdomain.BlocksInstall(ms.Phase) {
+				return errors.New("Deepin: hay una operación de mantenimiento pendiente. Reinicia o vuelve a abrir el instalador.")
 			}
 		}
 		tasks := []installTask{
@@ -290,8 +304,21 @@ func (m *Application) do(r Request) error {
 			}},
 			{"Graphics Software", r.InstallManager && product == "installer", installManager},
 		}
-		if e := m.runInstallTasks(tasks); e != nil {
-			return e
+		installErr := m.runInstallTasks(tasks)
+		if product == "installer" && errors.Is(installErr, maintdomain.ErrRequired) {
+			if m.ask("Deepin no permitió escribir los controladores mediante APT. Para continuar se necesita habilitar temporalmente el mantenimiento y reiniciar. La protección se restaurará al finalizar. Guarda tu trabajo; Deepin puede revertir cambios al restaurarla. ¿Continuar?") {
+				if e := m.adminRun("maintenance", "open"); e != nil {
+					return errors.Join(installErr, e)
+				}
+				m.log("Mantenimiento preparado. Reinicia y vuelve a abrir el instalador para continuar.")
+			}
+			return installErr
+		}
+		if product == "installer" {
+			installErr = errors.Join(installErr, m.restoreProtection())
+		}
+		if installErr != nil {
+			return installErr
 		}
 		if r.Mesa || r.Compute || r.Media {
 			if !m.integrationConfigured() {
@@ -345,7 +372,7 @@ func (m *Application) do(r Request) error {
 		if !m.ask("Guarda tu trabajo. ¿Reiniciar ahora?") {
 			return errors.New("Cancelado")
 		}
-		return m.run("", nil, "systemctl", "reboot")
+		return m.adminRun("reboot")
 	default:
 		return errors.New("Acción no admitida")
 	}

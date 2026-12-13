@@ -13,6 +13,7 @@
 <aside><div id="n0">01 · Preinstalación</div><div id="n1">02 · Configuración</div><div id="n2">03 · Instalación</div><div id="n3">04 · Finalización</div>
 </aside>
 <article><p id="translationNote" class="hidden" lang="en">Translation preview: some text, terms and technical details remain in English or Spanish.</p>
+<div id="maintenanceNotice" class="hidden" role="status"><p id="maintenanceText"></p></div>
 <section id="p0"><h1 id="scanTitle">Comprobando tu equipo</h1><p>El análisis identifica el sistema, las GPU y posibles conflictos antes de modificar controladores.</p><div class="panel"><h2 id="distro">Detectando distribución…</h2><div id="family" class="muted"></div><div id="gpus"></div><div id="compat"></div><p id="protectionStatus"></p><p id="adminStatus" role="status"></p></div><div class="panel"><h2>Compatibilidad</h2><div id="warnings"></div><p id="scanHint">La compatibilidad de la actualización se comprobará automáticamente en el siguiente paso.</p></div>
 <div class="panel" id="termsPanel"><h2>Términos y condiciones</h2><p class="legal-summary">Este no es el instalador oficial de Intel. Es una edición comunitaria para componentes gráficos Intel, Mesa y Vulkan. Revisa los riesgos y las licencias antes de continuar.</p><div class="legal-copy" tabindex="0" role="region" aria-label="Términos y condiciones"><p id="termsES" lang="es">__TERMS_ES__</p><p id="termsEN" lang="en" class="hidden">__TERMS_EN__</p></div><p id="legalLanguage">Los términos están disponibles en español e inglés.</p><p>Licencia completa: /usr/share/doc/intel-graphics-assistant/LICENSE</p><label><input type="checkbox" id="terms">He leído las condiciones, conozco los riesgos y deseo continuar voluntariamente.</label></div><details><summary>Detalles del equipo</summary><pre id="inventory"></pre>
 </details>
@@ -39,14 +40,15 @@
 <details><summary>Detalles técnicos de los cambios</summary><pre id="plan"></pre>
 </details></div>
 </section>
-<section id="p2" class="hidden"><h1>Instalando componentes</h1><p id="installstatus">Preparando…</p><div id="progress" class="progress busy"></div><div id="runningresults"></div><p>No cierres el programa durante una operación. Las confirmaciones se solicitan antes de los cambios.</p>
+<section id="p2" class="hidden"><h1>Instalando componentes</h1><p id="installstatus">Preparando…</p><div id="progress" class="progress busy"></div><p>No cierres el programa durante una operación. Las confirmaciones se solicitan antes de los cambios.</p>
 <details id="logdetails"><summary>Mostrar detalles</summary><pre id="log"></pre>
 </details>
 </section>
-<section id="p3" class="hidden"><h1 id="finishTitle">Instalación finalizada</h1><p id="finishText" role="status" aria-live="polite"></p><div id="results" class="result-list"></div><p id="restartHint" class="hidden">Si decides reiniciar, guarda tu trabajo primero.</p>
-<details><summary>Detalles de la operación</summary><pre id="finalLog"></pre>
+<section id="p3" class="hidden"><h1 class="finish-heading"><span id="finishSymbol" aria-hidden="true"></span><span id="finishTitle">Instalación finalizada</span></h1><p id="finishText" role="status" aria-live="polite"></p><table class="finish-table"><thead><tr><th scope="col" aria-label="Estado"></th><th scope="col">Componente</th><th scope="col">Versión instalada</th></tr></thead><tbody id="results"></tbody></table><p id="restartHint" class="hidden">Si decides reiniciar, guarda tu trabajo primero.</p>
+<details id="finalDetails"><summary>Mostrar detalles</summary><pre id="finalLog"></pre>
 </details>
 </section>
+
 </article>
 </main>
 <footer><button id="quit" class="left">Cancelar</button><button id="back" class="hidden">Atrás</button><button id="reviewFinish" class="hidden">Volver a configuración</button><button id="retryAuth" class="hidden">Solicitar autorización</button><button id="analyze" class="hidden">Repetir análisis</button><button id="next" class="primary" disabled>Continuar</button><button id="reboot" class="hidden">Reiniciar ahora</button>

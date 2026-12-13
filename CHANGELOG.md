@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0-alpha.18
+
+- Authorize a restricted, pipe-based administrative session for the installer lifetime without storing credentials.
+- Use Deepin-adapted APT with Solid enabled; request maintenance only after a verified read-only failure without detected package changes.
+- Remove manual maintenance controls; preserve the compact installer layout and automatic protection restoration.
+
+## 0.5.0-alpha.17
+
+- Restore compact installer completion table with actual installed versions.
+- Add opt-in Deepin maintenance requests, reboot checkpoints and post-reboot version comparison.
+- Preserve transaction validation and existing authorization controls.
+
 ## 0.5.0-alpha.16
 
 - Retain preparation consent for one hour and renew it interactively; privileged operations retain independent Polkit authorization.

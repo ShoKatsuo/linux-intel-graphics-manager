@@ -74,7 +74,7 @@ func (m *Application) refreshRepositories() error {
 	if !m.ask("Actualizar los índices de los repositorios configurados. No instala controladores. ¿Continuar?") {
 		return errComponentSkipped
 	}
-	return m.run("", nil, "/usr/bin/pkexec", adapter.Helper, "refresh-indices")
+	return m.adminRun("refresh-indices")
 }
 func (m *Application) platformCompatibility() {
 	for _, p := range []struct{ tool, label string }{{"ll-cli", "Linyaps: runtime aislado; comprobar extensiones de gráficos y vídeo compatibles."}, {"flatpak", "Flatpak: controladores del runtime; actualizar mediante su gestor de aplicaciones."}, {"snap", "Snap: proveedor gráfico e interfaces del runtime; actualizar mediante Snap."}} {

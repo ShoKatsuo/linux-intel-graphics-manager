@@ -14,6 +14,9 @@ import (
 
 func (m *Application) nativeComputeAdapter() adapter.Adapter {
 	a := adapter.Adapter{Log: m.log}
+	if product == "installer" {
+		a.AuthorizedApply = m.adminRun
+	}
 	if g, ok := arc(); ok {
 		a.ExpectedDevice = g.ID
 	}

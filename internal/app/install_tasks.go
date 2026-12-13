@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"graphicsmanager.local/community/internal/domain/maintenance"
 )
 
 var errComponentCurrent = errors.New("No hay cambios de versión en los repositorios configurados")
@@ -43,6 +44,8 @@ func (m *Application) runInstallTasks(tasks []installTask) error {
 		case errors.Is(err, errComponentUnavailable):
 			result = "Conservado: actualización pendiente de compatibilidad"
 			m.log(task.name + ": " + err.Error())
+		case errors.Is(err, maintenance.ErrRequired):
+			result = "Conservado: reinicio necesario para continuar"
 		case errors.Is(err, errComponentSkipped):
 			result = "Omitido: instalación anterior conservada"
 			skipped = true
@@ -54,6 +57,9 @@ func (m *Application) runInstallTasks(tasks []installTask) error {
 		m.mu.Lock()
 		m.r.Results[task.name] = result
 		m.mu.Unlock()
+		if errors.Is(err, maintenance.ErrRequired) {
+			return errors.Join(append(failures, err)...)
+		}
 	}
 	m.log("Operación finalizada. Reinicio opcional; consulta los resultados por componente.")
 	if skipped {

@@ -2,17 +2,6 @@
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
   <vendor>Linux Graphics Assistant</vendor>
-  <action id="org.linuxgraphicsassistant.prepare">
-    <description>Prepare graphics driver installation</description>
-    <description xml:lang="es">Preparar la instalación de controladores gráficos</description>
-    <message>Administrator authentication is required to prepare graphics driver installation.</message>
-    <message xml:lang="es">Autentícate como administrador para preparar la instalación de controladores gráficos.</message>
-    <defaults>
-      <allow_any>no</allow_any>
-      <allow_inactive>no</allow_inactive>
-      <allow_active>auth_admin_keep</allow_active>
-    </defaults>
-  </action>
   <action id="org.linuxgraphicsassistant.compute-install">
     <description>Manage native graphics components</description>
     <description xml:lang="es">Administrar componentes gráficos del sistema</description>

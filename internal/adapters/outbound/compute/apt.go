@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -16,15 +17,18 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	integration "graphicsmanager.local/community/internal/adapters/outbound/integration"
+	maintenance "graphicsmanager.local/community/internal/adapters/outbound/maintenance"
 	"graphicsmanager.local/community/internal/adapters/outbound/upstream"
 	usecase "graphicsmanager.local/community/internal/application/compute"
 	"graphicsmanager.local/community/internal/catalog"
 	"graphicsmanager.local/community/internal/domain/aptplan"
 	domain "graphicsmanager.local/community/internal/domain/compute"
+	maintdomain "graphicsmanager.local/community/internal/domain/maintenance"
 )
 
 const Helper = "/usr/lib/intel-graphics-assistant/compute-admin"
@@ -232,8 +236,9 @@ func plan(ctx context.Context, source, dir string, assets ...catalog.Artifact) (
 }
 
 type Adapter struct {
-	Log            func(string)
-	ExpectedDevice string
+	Log             func(string)
+	ExpectedDevice  string
+	AuthorizedApply func(...string) error
 }
 
 func (a Adapter) log(s string) {
@@ -353,6 +358,10 @@ func (a Adapter) Cleanup(p usecase.Prepared) {
 }
 func (a Adapter) Apply(_ context.Context, p usecase.Prepared) error {
 	// Do not kill dpkg midway through an installation. The root helper has its own bounded planning context.
+	if a.AuthorizedApply != nil {
+		a.log("Ejecutando la transacción APT autorizada…")
+		return a.AuthorizedApply("apply", p.Plan.Source, p.Plan.Digest(), p.Directory)
+	}
 	c := exec.Command("/usr/bin/pkexec", Helper, "apply", p.Plan.Source, p.Plan.Digest(), p.Directory)
 	c.Env = systemEnv()
 	for _, k := range []string{"DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS"} {
@@ -507,6 +516,28 @@ func Admin(args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
+	if len(args) == 2 && args[0] == "maintenance" && (args[1] == "open" || args[1] == "close") {
+		if !rootSupported() {
+			return errors.New("unsupported system")
+		}
+		unlock, e := recoveryLock()
+		if e != nil {
+			return e
+		}
+		defer unlock()
+		versions := map[string]string{}
+		for k, v := range db(ctx) {
+			p, arch, ok := strings.Cut(k, ":")
+			if !ok {
+				continue
+			}
+			c := aptplan.Change{Package: p, Arch: arch, New: v}
+			if domain.Validate([]aptplan.Change{c}, AtLeast) == nil || domain.StackAllowed("graphics", c) || domain.StackAllowed("media", c) || domain.StackAllowed("platform", c) {
+				versions[k] = v
+			}
+		}
+		return maintenance.Apply(ctx, args[1], versions)
+	}
 	if len(args) == 2 && args[0] == "integration" {
 		if !rootSupported() {
 			return errors.New("unsupported system")
@@ -531,6 +562,22 @@ func Admin(args []string) error {
 	}
 	if len(args) == 2 && args[0] == "verify-archives" {
 		return verifyArchives(ctx, args[1], os.Stdin)
+	}
+	if len(args) == 1 && args[0] == "reboot" {
+		if !rootSupported() {
+			return errors.New("unsupported system")
+		}
+		unlock, e := recoveryLock()
+		if e != nil {
+			return e
+		}
+		defer unlock()
+		if out, e := run(ctx, "/usr/bin/dpkg", "--audit"); e != nil || strings.TrimSpace(out) != "" {
+			return errors.New("package manager requires repair before reboot")
+		}
+		out, e := run(ctx, "/usr/bin/systemctl", "reboot")
+		fmt.Print(out)
+		return e
 	}
 	if len(args) == 1 && args[0] == "refresh-indices" {
 		if !rootSupported() {
@@ -569,10 +616,7 @@ func Admin(args []string) error {
 	if !rootSupported() {
 		return errors.New("automatic native installation not validated for this system")
 	}
-	var fs syscall.Statfs_t
-	if e := syscall.Statfs("/usr", &fs); e != nil || fs.Flags&1 != 0 {
-		return errors.New("/usr is read-only; use supported system maintenance controls before retrying")
-	}
+	// Deepin APT/dpkg support protected /usr. Do not preempt the native transaction.
 	if out, e := run(ctx, "/usr/bin/dpkg", "--audit"); e != nil || strings.TrimSpace(out) != "" {
 		return errors.New("DPKG requires repair before driver installation")
 	}
@@ -684,10 +728,18 @@ func Admin(args []string) error {
 	c := exec.Command("/usr/bin/apt-get", append(options, installArgs...)...)
 	c.Env = systemEnv()
 	c.Dir = "/"
-	c.Stdout = os.Stdout
-	c.Stderr = os.Stderr
+	before := db(ctx)
+	var evidence readOnlyEvidence
+	c.Stdout = io.MultiWriter(os.Stdout, &evidence)
+	c.Stderr = io.MultiWriter(os.Stderr, &evidence)
 	if e = c.Run(); e != nil {
-		return e
+		var fs syscall.Statfs_t
+		if evidence.found && syscall.Statfs("/usr", &fs) == nil && fs.Flags&1 != 0 && len(before) > 0 && maps.Equal(before, db(ctx)) {
+			if audit, auditErr := run(ctx, "/usr/bin/dpkg", "--audit"); auditErr == nil && strings.TrimSpace(audit) == "" {
+				return maintdomain.ErrRequired
+			}
+		}
+		return fmt.Errorf("APT transaction failed; review package state before retrying: %w", e)
 	}
 	after := db(ctx)
 	versions := map[string]string{}
@@ -712,4 +764,24 @@ func contains(values []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// Only classify a real, English-language EROFS diagnostic. Keep a bounded tail
+// to handle text split across writes; the complete output still reaches the log.
+type readOnlyEvidence struct {
+	tail  string
+	found bool
+	mu    sync.Mutex
+}
+
+func (w *readOnlyEvidence) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	text := w.tail + strings.ToLower(string(p))
+	w.found = w.found || strings.Contains(text, "read-only file system") || strings.Contains(text, "read-only filesystem")
+	if len(text) > 128 {
+		text = text[len(text)-128:]
+	}
+	w.tail = text
+	return len(p), nil
 }

@@ -275,13 +275,16 @@ body{-webkit-user-select:none;user-select:none}
 input,textarea,pre,.legal-copy,.legal-copy *{-webkit-user-select:text;user-select:text}
 #driverUpdates table{font-size:12px}#driverUpdates small{display:block}#checkVersions{margin:12px 0}
 
-.result-list,#runningresults {display:grid;gap:9px;margin:14px 0;}
-.result-card {display:flex;align-items:flex-start;gap:12px;padding:13px 15px;border:1px solid var(--line);background:#10182bbd;border-radius:7px;overflow-wrap:anywhere;}
-.result-card strong,.result-card small,.result-state {display:block;}
-.result-card small {color:var(--muted);margin-top:3px;}
-.result-symbol {display:grid;place-items:center;flex:0 0 30px;height:30px;border:1px solid currentColor;border-radius:50%;font-size:19px;font-weight:600;}
-.result-card.done .result-symbol,.result-card.current .result-symbol {color:#79dcb9;}
-.result-card.waiting .result-symbol,.result-card.waiting .result-state {color:#ffd28c;}
-.result-card.attention .result-symbol,.result-card.attention .result-state {color:#ffb5a5;}
-.result-card.pending .result-symbol {color:var(--muted);}
-.result-state {font-size:13px;color:var(--muted);}
+/* Compact completion view: component, actual installed version and status. */
+.finish-heading{display:flex;align-items:center;gap:16px}
+#finishSymbol{font-size:30px;min-width:22px;font-weight:700}
+.finish-table{margin:22px 0 24px;table-layout:fixed;font-size:15px}
+.finish-table th,.finish-table td{border:0;padding:7px 5px;vertical-align:top}
+.finish-table th:first-child,.finish-table td:first-child{width:34px}
+.finish-table th:last-child,.finish-table td:last-child{width:35%;overflow-wrap:anywhere}
+.finish-table small{display:block;font-size:12px;color:var(--muted)}
+.result-marker{font-size:21px;font-weight:700;line-height:1.1}
+.done .result-marker,.current .result-marker{color:var(--cyan)}
+.waiting .result-marker{color:#ffd28c}.attention .result-marker{color:#ff6b57}
+.finish-button{order:2}#reboot{order:1}
+#maintenanceNotice{margin:0 0 12px;color:var(--muted);font-size:.9rem}

@@ -72,7 +72,7 @@ func TestIndependentGraphicsSoftwareNavigation(t *testing.T) {
 
 func TestInstallerFinalActionsAndLanguagePreview(t *testing.T) {
 	p := Page("installer", "test")
-	for _, expected := range []string{`show('reboot', stage === 3 &&`, `stage === 3 ? 'Salir' : 'Cancelar'`, `id="retryAuth"`, `id="protectionStatus"`, `value="qu"`, `value="pt"`, `value="zh-Hans"`, `id="translationNote"`, `Planned translations`} {
+	for _, expected := range []string{`show('reboot', restartMaintenance || (stage === 3 &&`, `stage === 3 ? 'Finalizar' : 'Cancelar'`, `id="retryAuth"`, `id="protectionStatus"`, `value="qu"`, `value="pt"`, `value="zh-Hans"`, `id="translationNote"`, `Planned translations`} {
 		if !strings.Contains(p, expected) {
 			t.Fatal("missing", expected)
 		}
@@ -179,9 +179,18 @@ func TestManagerNativeHardwareAndDiagnostics(t *testing.T) {
 
 func TestInstallerResultStates(t *testing.T) {
 	p := Page("installer", "test")
-	for _, expected := range []string{`id="reviewFinish"`, `function resultState`, `Actualización pendiente`, `Requiere atención`, `function finishSummary`} {
+	for _, expected := range []string{`id="reviewFinish"`, `function resultState`, `Actualización pendiente`, `Requiere atención`, `function finishSummary`, `class="finish-table"`, `id="maintenanceNotice"`, `Reinicio necesario`} {
 		if !strings.Contains(p, expected) {
 			t.Fatal(expected)
+		}
+	}
+}
+
+func TestInstallerNoManualMaintenanceControls(t *testing.T) {
+	p := Page("installer", "test")
+	for _, id := range []string{`id="maintenanceOpen"`, `id="maintenanceClose"`} {
+		if strings.Contains(p, id) {
+			t.Fatal(id)
 		}
 	}
 }

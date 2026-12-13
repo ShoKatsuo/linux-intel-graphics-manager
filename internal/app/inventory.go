@@ -5,6 +5,7 @@ import (
 	"graphicsmanager.local/community/internal/adapters/outbound/desktop"
 	hw "graphicsmanager.local/community/internal/adapters/outbound/hardware"
 	integration "graphicsmanager.local/community/internal/adapters/outbound/integration"
+	maintenance "graphicsmanager.local/community/internal/adapters/outbound/maintenance"
 	"graphicsmanager.local/community/internal/catalog"
 	"graphicsmanager.local/community/internal/platform"
 	"os"
@@ -140,6 +141,14 @@ func (m *Application) scan() {
 		}
 	}
 	p := map[string]string{"Sistema": read("/etc/os-release"), "Mesa": db["libgl1-mesa-dri:amd64"], "Mesa candidato APT": candidate, "Vulkan Loader": db["libvulkan1:amd64"], "LibVA sistema": db["libva2:amd64"], "Media sistema": db["intel-media-va-driver-non-free:amd64"], "Compute local": "No detectado", "Compute sistema": db["libze-intel-gpu1:amd64"], "Level Zero Loader": db["libze1:amd64"], "OpenCL Intel sistema": db["intel-opencl-icd:amd64"], "Media local": "No detectado", "Aplicaciones y bibliotecas detectadas (sin implicar conflicto)": strings.Join(detected, ", ")}
+	for _, key := range []string{"intel-microcode", "firmware-intel-graphics", "linux-firmware"} {
+		for _, arch := range []string{"amd64", "all"} {
+			if v := db[key+":"+arch]; v != "" {
+				p[key] = v
+				break
+			}
+		}
+	}
 	for _, row := range updates.Components {
 		if row.ID == "media" {
 			p["Media sistema"] = row.Installed
@@ -181,6 +190,7 @@ func (m *Application) scan() {
 	m.r.PackageVersion = db["intel-graphics-assistant:amd64"]
 	m.r.ScannedAt = time.Now().Format(time.RFC3339)
 	m.r.ProtectionStatus = protection
+	m.r.Maintenance = maintenance.StatusNow(db)
 	m.r.Distro, m.r.Family = platform.ParseOS(read("/etc/os-release"))
 	m.r.GPUs = gs
 	m.r.Packages = p

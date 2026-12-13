@@ -744,3 +744,29 @@ for (const [source, target] of Object.entries({
 for (const [source, target] of Object.entries({
  'Sesión de preparación autorizada. Los cambios del sistema requieren autorización propia.':'Preparation session authorized. System changes require separate authorization.', 'Solicita autorización para continuar.':'Request authorization to continue.', 'La selección requiere revisión. Consulta los detalles técnicos o cambia los componentes seleccionados.':'Review the selection. See technical details or change the selected components.', 'No se pudo verificar el archivo del controlador. La instalación de este componente se detuvo antes de aplicarlo.':'The driver archive could not be verified. This component was stopped before installation.', 'Los cambios propuestos no superaron las comprobaciones de compatibilidad. No se autorizó ese plan.':'The proposed changes did not pass compatibility checks. That plan was not authorized.', 'No se pudo confirmar el funcionamiento o la versión del controlador. Revisa los detalles antes de reiniciar.':'Driver functionality or version could not be confirmed. Review the details before restarting.', 'No se pudo reiniciar. Puedes cerrar el instalador y reiniciar desde el sistema.':'Could not restart. Close the installer and restart from the system.', 'No se pudo iniciar la operación. Comprueba la autorización o repite el análisis.':'Could not start the operation. Check authorization or run the analysis again.', 'No se pudo iniciar la operación.':'Could not start the operation.'
 })) translations.set(source,target);
+
+for(const [source,target] of Object.entries({
+'Finalizar':'Finish','Reinicio recomendado':'Reboot recommended','Ocultar detalles':'Hide details','Versión instalada':'Installed version','Reinicio necesario':'Restart required','Hay una operación de mantenimiento pendiente.':'A maintenance operation is pending.',
+'No se confirmó el mantenimiento anterior. Se utilizará primero la instalación normal del sistema.':'Previous maintenance could not be confirmed. Normal system installation will be attempted first.',
+'Todo listo para continuar. La protección de Deepin se restaurará al finalizar.':'Ready to continue. Deepin protection will be restored when finished.',
+'Sesión administrativa activa hasta cerrar el instalador.':'Administrative session active until the installer closes.',
+'Se requiere autorización administrativa para continuar.':'Administrator authorization is required to continue.',
+'No se confirmó la restauración de la protección. Vuelve a abrir el instalador para reintentar.':'Protection restoration could not be confirmed. Reopen the installer to retry.',
+'Reinicia el equipo y vuelve a abrir el instalador para continuar.':'Restart your computer and reopen the installer to continue.',
+'Se conservaron los controladores. Continúa tras reiniciar.':'Drivers were preserved. Continue after restarting.',
+'Componente aún no procesado.':'Component not yet processed.',
+'No se encontró la herramienta de mantenimiento de Deepin. Revisa la protección en Configuración del sistema.':'Deepin maintenance tool not found. Check protection in system settings.',
+'Reinicia el equipo y vuelve a abrir el instalador para continuar. No se han instalado controladores en este paso.':'Restart and reopen the installer to continue. No drivers were installed in this step.',
+'No se confirmó el desbloqueo. Puedes volver a solicitarlo o restaurar la protección.':'Unlock was not confirmed. Retry or restore protection.',
+'Mantenimiento activo. Al terminar se solicitará restaurar la protección de Deepin.':'Maintenance active. Protection restoration will be requested when installation finishes.',
+'Reinicia para restaurar la protección. Abre el instalador después para verificar las versiones.':'Restart to restore protection. Open the installer afterward to verify versions.',
+'No se confirmó la restauración de la protección. Vuelve a solicitarla antes de finalizar.':'Protection restoration not confirmed. Request it again before finishing.',
+'Protección activa. Se detectaron cambios en las versiones después del reinicio; revisa los controladores.':'Protection active. Versions changed after restarting; review drivers.',
+'Protección activa. Las versiones registradas se conservan después del reinicio.':'Protection active. Recorded versions remain after restarting.',
+'No se pudo comprobar el estado de protección. No se modificarán los controladores.':'Protection status could not be checked. Drivers will not be modified.',
+'No se pudo completar la solicitud de mantenimiento. Consulta los detalles de la operación.':'Maintenance request failed. See operation details.',
+'El controlador de vídeo instalado no pudo inicializarse correctamente.':'The installed video driver failed to initialize.'
+})) translations.set(source,target);
+
+translations.set('Algunos componentes requieren atención.','Some components need attention.');
+translations.set('Algunos componentes quedaron pendientes.','Some components remain pending.');

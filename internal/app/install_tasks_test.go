@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"graphicsmanager.local/community/internal/domain/maintenance"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,16 +15,6 @@ func TestInstallTasksContinueAfterIndependentFailure(t *testing.T) {
 	err := m.runInstallTasks([]installTask{{"compute", true, func() error { return errors.New("failure") }}, {"media", true, func() error { return errComponentSkipped }}, {"manager", true, func() error { ran = true; return nil }}})
 	if err == nil || !ran || !strings.HasPrefix(m.r.Results["manager"], "Completado") || !strings.HasPrefix(m.r.Results["media"], "Omitido") {
 		t.Fatalf("unexpected results: %+v %v", m.r.Results, err)
-	}
-}
-func TestPolkitSubject(t *testing.T) {
-	stat := "42 (a name) S " + strings.Repeat("0 ", 18) + "1234 0"
-	got, err := polkitSubject(stat, 42, 1000)
-	if err != nil || got != "42,1234,1000" {
-		t.Fatalf("%q %v", got, err)
-	}
-	if _, err := polkitSubject("invalid", 42, 1000); err == nil {
-		t.Fatal("invalid subject accepted")
 	}
 }
 func TestLegacyLayout(t *testing.T) {
@@ -78,5 +69,14 @@ func TestUnavailableUpdateIsNotFailure(t *testing.T) {
 	err := m.runInstallTasks([]installTask{{"graphics", true, func() error { return errComponentUnavailable }}, {"media", true, func() error { return errComponentSkipped }}})
 	if err != nil || !strings.HasPrefix(m.r.Results["graphics"], "Conservado:") || !strings.HasPrefix(m.r.Results["media"], "Omitido:") {
 		t.Fatalf("%v: %+v", err, m.r.Results)
+	}
+}
+
+func TestMaintenanceStopsRemainingTransactions(t *testing.T) {
+	m := &Application{}
+	ran := false
+	err := m.runInstallTasks([]installTask{{"compute", true, func() error { return maintenance.ErrRequired }}, {"media", true, func() error { ran = true; return nil }}})
+	if !errors.Is(err, maintenance.ErrRequired) || ran || !strings.HasPrefix(m.r.Results["compute"], "Conservado:") {
+		t.Fatal(err, ran, m.r.Results)
 	}
 }

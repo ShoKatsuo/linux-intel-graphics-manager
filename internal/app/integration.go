@@ -14,7 +14,7 @@ func (m *Application) offerIntegration() error {
 		m.log("Integración periódica no autorizada.")
 		return nil
 	}
-	if e := m.run("", nil, "/usr/bin/pkexec", computeAdapter.Helper, "integration", "enable"); e != nil {
+	if e := m.adminRun("integration", "enable"); e != nil {
 		return e
 	}
 	m.logIntegration()

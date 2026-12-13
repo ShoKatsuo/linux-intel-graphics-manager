@@ -131,4 +131,11 @@ func Run(role string) {
 	}
 	m.start(Request{Action: "scan"})
 	<-m.quit
+	if product == "installer" && m.admin != nil {
+		// Closing an idle installer must not abandon an active maintenance window.
+		if err := m.restoreProtection(); err != nil && has("notify-send") {
+			_, _ = capture("", nil, "notify-send", "Graphics Driver Installer", err.Error())
+		}
+		m.admin.Close()
+	}
 }
