@@ -49,6 +49,8 @@ func scaled(v *float64, factor float64) *float64 {
 }
 func gpuClock(device string) *float64 {
 	paths := glob(device + "/tile*/gt*/freq0/act_freq")
+	paths = append(paths, glob(device+"/gt/gt*/freq0/act_freq")...)
+	paths = append(paths, glob(device+"/drm/card*/gt/gt*/freq0/act_freq")...)
 	paths = append(paths, glob(device+"/drm/card*/gt/gt*/rps_act_freq_mhz")...)
 	paths = append(paths, glob(device+"/drm/card*/gt_act_freq_mhz")...)
 	return numberAt(paths...)
@@ -72,7 +74,13 @@ func gpuDetails(g *GPU, device string) {
 	if g.Driver == "xe" {
 		if m, e := hw.ReadXeMemory(g.Node); e == nil {
 			g.VRAM = gib(m.Total)
-			if hw.CanReadXeUsage() {
+			if sample, ok := hw.ReadMemorySample().Devices[g.PCI]; ok && sample.Total == m.Total {
+				m.Used = sample.Used
+				g.VRAMUsed = gib(m.Used)
+				if f, ok := m.Free(); ok {
+					g.VRAMFree = gib(f)
+				}
+			} else if hw.CanReadXeUsage() {
 				g.VRAMUsed = gib(m.Used)
 				if f, ok := m.Free(); ok {
 					g.VRAMFree = gib(f)
@@ -92,13 +100,14 @@ func gpuDetails(g *GPU, device string) {
 
 func gib(n uint64) string { return strconv.FormatFloat(float64(n)/(1<<30), 'f', 1, 64) + " GiB" }
 
-type gpuMetrics struct{ Clock, Power, Voltage, Temperature, Memory *float64 }
+type gpuMetrics struct{ Clock, Power, Voltage, Temperature, Memory, MemoryFree, Fan, Utilization *float64 }
 type metricsReport struct {
 	CPU  cpuCounters
 	GPUs map[string]gpuMetrics
 }
 
 func currentMetrics() metricsReport {
+	sample := hw.ReadMemorySample()
 	result := metricsReport{CPU: parseCPUStats(read("/proc/stat")), GPUs: map[string]gpuMetrics{}}
 	for _, p := range glob("/sys/class/drm/renderD*") {
 		d := filepath.Join(p, "device")
@@ -109,19 +118,43 @@ func currentMetrics() metricsReport {
 		if e != nil {
 			continue
 		}
-		g := gpuMetrics{Clock: gpuClock(d), Memory: scaled(numberAt(d+"/mem_info_vram_used"), 1<<30)}
+		g := gpuMetrics{Clock: gpuClock(d), Memory: scaled(numberAt(d+"/mem_info_vram_used"), 1<<30), Utilization: numberAt(d + "/gpu_busy_percent")}
+		if g.Utilization != nil && *g.Utilization > 100 {
+			g.Utilization = nil
+		}
 		if driver, _ := filepath.EvalSymlinks(d + "/driver"); filepath.Base(driver) == "xe" {
-			if m, e := hw.ReadXeMemory("/dev/dri/" + filepath.Base(p)); e == nil && hw.CanReadXeUsage() {
+			if m, ok := sample.Devices[filepath.Base(real)]; ok {
 				n := float64(m.Used) / (1 << 30)
 				g.Memory = &n
+				if free, ok := m.Free(); ok {
+					v := float64(free) / (1 << 30)
+					g.MemoryFree = &v
+				}
+			} else if m, e := hw.ReadXeMemory("/dev/dri/" + filepath.Base(p)); e == nil && hw.CanReadXeUsage() {
+				n := float64(m.Used) / (1 << 30)
+				g.Memory = &n
+				if free, ok := m.Free(); ok {
+					v := float64(free) / (1 << 30)
+					g.MemoryFree = &v
+				}
 			}
 		}
 		for _, h := range glob(d + "/hwmon/hwmon*") {
 			if g.Power == nil {
 				g.Power = scaled(numberAt(h+"/power1_average", h+"/power1_input"), 1e6)
 			}
-			if g.Voltage == nil && read(h+"/in0_label") == "GPU" {
-				g.Voltage = scaled(numberAt(h+"/in0_input"), 1000)
+			if g.Voltage == nil {
+				for _, label := range glob(h + "/in*_label") {
+					if strings.EqualFold(read(label), "GPU") || strings.EqualFold(read(label), "vccgt") {
+						g.Voltage = scaled(numberAt(strings.TrimSuffix(label, "_label")+"_input"), 1000)
+						if g.Voltage != nil {
+							break
+						}
+					}
+				}
+			}
+			if g.Fan == nil {
+				g.Fan = numberAt(glob(h + "/fan*_input")...)
 			}
 			if g.Temperature == nil {
 				g.Temperature = scaled(numberAt(h+"/temp1_input"), 1000)

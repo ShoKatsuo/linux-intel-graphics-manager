@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	integration "graphicsmanager.local/community/internal/adapters/outbound/integration"
 	usecase "graphicsmanager.local/community/internal/application/compute"
 	"graphicsmanager.local/community/internal/catalog"
 	"graphicsmanager.local/community/internal/domain/aptplan"
@@ -79,6 +80,13 @@ func repoTargets(ctx context.Context, installed map[string]string) ([]string, bo
 			return nil, false
 		}
 		targets = append(targets, p+":amd64="+v)
+	}
+	for _, p := range []string{"intel-igc-core-2", "intel-igc-opencl-2", "intel-ocloc", "libigdgmm12"} {
+		old := installed[p+":amd64"]
+		v := candidate(ctx, p)
+		if old != "" && v != "" && !AtLeast(old, v) {
+			targets = append(targets, p+":amd64="+v)
+		}
 	}
 	return targets, true
 }
@@ -222,6 +230,14 @@ func (a Adapter) Ready(ctx context.Context) bool {
 			return false
 		}
 	}
+	if targets, ok := repoTargets(ctx, installed); ok {
+		for _, target := range targets {
+			key, v, _ := strings.Cut(target, "=")
+			if installed[key] != v {
+				return false
+			}
+		}
+	}
 	return a.Verify(ctx) == nil
 }
 func (a Adapter) Verify(ctx context.Context) error {
@@ -252,7 +268,7 @@ func (a Adapter) Prepare(ctx context.Context) (usecase.Prepared, error) {
 		if e == nil {
 			return usecase.Prepared{Plan: p}, nil
 		}
-		a.log("Repository plan rejected: " + e.Error())
+		return usecase.Prepared{}, fmt.Errorf("El candidato del sistema no tiene un plan compatible: %w", e)
 	}
 	dir, e := os.MkdirTemp("/tmp", "iga-compute-")
 	if e != nil {
@@ -431,10 +447,63 @@ func Admin(args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
+	if len(args) == 2 && args[0] == "integration" {
+		if !rootSupported() {
+			return errors.New("unsupported system")
+		}
+		unlock, e := recoveryLock()
+		if e != nil {
+			return e
+		}
+		defer unlock()
+		switch args[1] {
+		case "enable":
+			return integration.Enable(ctx)
+		case "disable":
+			return integration.Disable(ctx)
+		case "audit":
+			return integration.Audit(ctx)
+		case "sync":
+			return errors.Join(integration.SyncFlatpak(ctx, true, func(s string) { fmt.Println(s) }), integration.SyncSnap(ctx, func(s string) { fmt.Println(s) }))
+		default:
+			return errors.New("invalid integration request")
+		}
+	}
 	if len(args) == 2 && args[0] == "verify-archives" {
 		return verifyArchives(ctx, args[1], os.Stdin)
 	}
-	if len(args) != 4 || args[0] != "apply" || !hashPattern.MatchString(args[2]) || (args[1] != native && args[1] != external) {
+	if len(args) == 1 && args[0] == "refresh-indices" {
+		if !rootSupported() {
+			return errors.New("unsupported system")
+		}
+		o, e := run(ctx, "/usr/bin/apt-get", "-o", "APT::Update::Error-Mode=any", "update")
+		fmt.Print(o)
+		return e
+	}
+	if len(args) == 2 && args[0] == "telemetry" && (args[1] == "enable" || args[1] == "disable") {
+		verb := "enable"
+		if args[1] == "disable" {
+			verb = "disable"
+		}
+		if _, e := run(ctx, "/usr/bin/systemctl", "daemon-reload"); e != nil {
+			return e
+		}
+		out, e := run(ctx, "/usr/bin/systemctl", verb, "--now", "intel-graphics-telemetry.service")
+		fmt.Print(out)
+		return e
+	}
+	if len(args) == 2 && args[0] == "recovery" && (args[1] == "restore" || args[1] == "clean") {
+		if !rootSupported() {
+			return errors.New("unsupported system")
+		}
+		unlock, e := recoveryLock()
+		if e != nil {
+			return e
+		}
+		defer unlock()
+		return recoverNative(ctx, args[1])
+	}
+	if len(args) != 4 || args[0] != "apply" || !hashPattern.MatchString(args[2]) || (args[1] != native && args[1] != external && !domain.IsStack(args[1])) {
 		return errors.New("invalid administrative request")
 	}
 	if !rootSupported() {
@@ -466,7 +535,12 @@ func Admin(args []string) error {
 	} else if args[3] != "" {
 		return errors.New("unexpected staging directory")
 	}
-	p, e := plan(ctx, args[1], dir)
+	var p domain.Plan
+	if domain.IsStack(args[1]) {
+		p, e = stackPlan(ctx, args[1])
+	} else {
+		p, e = plan(ctx, args[1], dir)
+	}
 	if e != nil {
 		return e
 	}
@@ -475,6 +549,25 @@ func Admin(args []string) error {
 	}
 	if len(p.Changes) == 0 {
 		return errors.New("empty approved transaction")
+	}
+	unlock, e := recoveryLock()
+	if e != nil {
+		return e
+	}
+	defer unlock()
+	if e = backup(ctx, p.Changes); e != nil {
+		return e
+	}
+	if domain.IsStack(args[1]) {
+		p, e = stackPlan(ctx, args[1])
+	} else {
+		p, e = plan(ctx, args[1], dir)
+	}
+	if e != nil {
+		return e
+	}
+	if p.Digest() != args[2] {
+		return errors.New("APT plan changed during backup")
 	}
 	t := transaction{Changes: p.Changes, Hashes: map[string]string{}}
 	installArgs := []string{}
@@ -515,7 +608,19 @@ func Admin(args []string) error {
 	c.Dir = "/"
 	c.Stdout = os.Stdout
 	c.Stderr = os.Stderr
-	return c.Run()
+	if e = c.Run(); e != nil {
+		return e
+	}
+	after := db(ctx)
+	versions := map[string]string{}
+	for _, change := range p.Changes {
+		key := change.Package + ":" + change.Arch
+		if after[key] != change.New {
+			return errors.New("installed version does not match reviewed plan: " + key)
+		}
+		versions[key] = change.New
+	}
+	return integration.Advance(ctx, versions)
 }
 func contains(values []string, want string) bool {
 	for _, v := range values {

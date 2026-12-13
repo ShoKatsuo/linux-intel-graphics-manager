@@ -5,12 +5,10 @@ import (
 	"graphicsmanager.local/community/internal/release"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 var product = "installer"
 var version = release.Version
-var mediaDeps = strings.Fields("build-essential cmake ninja-build meson pkg-config libdrm-dev libx11-dev libxext-dev libxfixes-dev libx11-xcb-dev libxcb1-dev libxcb-dri3-dev libwayland-dev libgl-dev")
 var home, _ = os.UserHomeDir()
 
 // Preserve the existing state directory and backups across upgrades.

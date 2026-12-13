@@ -17,6 +17,7 @@ FLAGS="-s -w -X graphicsmanager.local/community/internal/release.Version=$VERSIO
     go build -trimpath -buildvcs=false -ldflags "$FLAGS" -o manager ./cmd/manager
     go build -trimpath -buildvcs=false -ldflags "$FLAGS" -o installer ./cmd/installer
     go build -trimpath -buildvcs=false -ldflags "$FLAGS" -o compute-admin ./cmd/compute-admin
+    go build -trimpath -buildvcs=false -ldflags "$FLAGS" -o telemetry ./cmd/telemetry
     ./installer --self-test
     ./installer --version | grep -F "installer $VERSION"
     ./manager --version | grep -F "manager $VERSION"
@@ -27,10 +28,16 @@ strip --strip-unneeded "$WORK/graphics-window"
 cc -std=c11 -O2 -Wall -Wextra -Werror packaging/compute-probe.c -o "$WORK/compute-probe" -ldl
 strip --strip-unneeded "$WORK/compute-probe"
 install -d "$ROOT/DEBIAN" "$ROOT/usr/bin" "$ROOT/usr/share/applications" "$ROOT/usr/share/icons/hicolor/scalable/apps" "$ROOT/usr/share/doc/intel-graphics-assistant"
+install -m 0755 packaging/deb/postinst packaging/deb/prerm "$ROOT/DEBIAN/"
 install -m 0755 "$WORK/installer" "$ROOT/usr/bin/intel-graphics-installer"
 install -m 0755 "$WORK/manager" "$ROOT/usr/bin/intel-graphics-manager"
 install -m 0644 packaging/deb/software.desktop "$ROOT/usr/share/applications/intel-graphics-manager-community.desktop"
 install -D -m 0755 "$WORK/compute-admin" "$ROOT/usr/lib/intel-graphics-assistant/compute-admin"
+install -D -m 0755 "$WORK/telemetry" "$ROOT/usr/lib/intel-graphics-assistant/telemetry"
+install -D -m 0644 packaging/systemd/intel-graphics-telemetry.service "$ROOT/usr/lib/systemd/system/intel-graphics-telemetry.service"
+for unit in intel-graphics-integration.service intel-graphics-integration.timer; do
+    install -D -m 0644 "packaging/systemd/$unit" "$ROOT/usr/lib/systemd/system/$unit"
+done
 install -D -m 0755 "$WORK/compute-probe" "$ROOT/usr/lib/intel-graphics-assistant/compute-probe"
 install -D -m 0755 "$WORK/graphics-window" "$ROOT/usr/lib/intel-graphics-assistant/graphics-window"
 install -m 0644 packaging/deb/assistant.desktop "$ROOT/usr/share/applications/intel-graphics-assistant-community.desktop"
@@ -65,6 +72,10 @@ dpkg-deb -x "$WORK/$DEB" "$WORK/verify"
 "$WORK/verify/usr/bin/intel-graphics-manager" --version | grep -F "manager $VERSION"
 test -x "$WORK/verify/usr/lib/intel-graphics-assistant/compute-admin"
 test -x "$WORK/verify/usr/lib/intel-graphics-assistant/compute-probe"
+test -x "$WORK/verify/usr/lib/intel-graphics-assistant/telemetry"
+test -f "$WORK/verify/usr/lib/systemd/system/intel-graphics-telemetry.service"
+test -f "$WORK/verify/usr/lib/systemd/system/intel-graphics-integration.service"
+test -f "$WORK/verify/usr/lib/systemd/system/intel-graphics-integration.timer"
 grep -Fx 'Exec=/usr/bin/intel-graphics-manager' "$WORK/verify/usr/share/applications/intel-graphics-manager-community.desktop"
 install -m 0644 "$WORK/$DEB" "$OUT/$DEB"
 (cd "$OUT" && sha256sum "$DEB" > SHA256SUMS)

@@ -69,17 +69,17 @@ func Baseline(version string) string {
 	return ""
 }
 
-// ApplyUpstream compares an observation with the local runtime first, then the
-// installed package or validated reference. No comparison is a compatibility decision.
+// ApplyUpstream compares an observation with the installed package first, then the
+// isolated runtime or validated reference. No comparison is a compatibility decision.
 func (row *Component) ApplyUpstream(version, source, status string) {
 	row.Upstream, row.Source, row.UpstreamStatus = version, source, status
 	row.UpstreamBaseline = ""
 	if version == "" {
 		return
 	}
-	baseline := row.Local
+	baseline := row.Installed
 	if baseline == "" {
-		baseline = row.Installed
+		baseline = row.Local
 	}
 	if baseline == "" {
 		baseline = row.Reference

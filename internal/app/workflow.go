@@ -24,6 +24,7 @@ type Request struct {
 type Report struct {
 	Busy                                      bool
 	Status, Log, Prompt, Mode                 string
+	IntegrationStatus                         string
 	AdminStatus, ProtectionStatus             string
 	AdminAuthorized                           bool
 	GPUs                                      []GPU
@@ -147,63 +148,31 @@ func (m *Application) preflight(r Request) error {
 			return errors.New("DPKG requiere revisión antes de instalar: " + o)
 		}
 	}
+	plan := ""
 	if r.Mesa {
-		if e := m.mesa(graphicsRequest(r)); e != nil {
-			m.mu.Lock()
-			m.r.MesaBlocked = true
-			m.mu.Unlock()
-			return e
+		if r.Choice == "hwe" && !configuredHWE() {
+			if e := m.mesa(graphicsRequest(r)); e != nil {
+				return e
+			}
+			return errors.New("Se consultó HWE sin modificar fuentes. La instalación de esta alternativa requiere configurar primero el repositorio oficial de Deepin.")
 		}
-		m.mu.Lock()
-		m.r.MesaBlocked = m.r.SystemChangesRequired
-		m.mu.Unlock()
-	}
-	m.mu.Lock()
-	plan := m.r.Plan
-	m.mu.Unlock()
-	if r.Mesa && r.Mode == "clean" {
-		plan += "\nMesa: solo se comprueba la actualización. La instalación limpia se aplica al controlador multimedia local."
-	}
-	if !r.Mesa {
-		plan = "Mesa: se conserva sin cambios."
-	}
-	checkDeps := func(pkgs []string, component string) error {
-		ch, e := m.sim("", nil, append([]string{"--no-remove", "--no-install-recommends", "install"}, pkgs...))
+		preview, e := m.stackPreview("graphics")
 		if e != nil {
 			m.mu.Lock()
-			if component == "compute" {
-				m.r.ComputeBlocked = true
-			} else {
-				m.r.MediaBlocked = true
-			}
+			m.r.MesaBlocked = true
+			m.r.AlternativeHWE = true
 			m.mu.Unlock()
 			return e
 		}
-		for _, c := range ch {
-			if c.Old != "" {
-				m.mu.Lock()
-				if component == "compute" {
-					m.r.ComputeBlocked = true
-				} else {
-					m.r.MediaBlocked = true
-				}
-				m.mu.Unlock()
-				return errf("La preparación requiere modificar %s; bloqueada", c.Package)
-			}
+		plan += "Gráficos:\n" + preview + "\n"
+		if r.Choice == "hwe" {
+			plan += "HWE: solo se aplica si el repositorio ya está configurado en el sistema; no se añaden fuentes automáticamente.\n"
 		}
-		plan += "\nDependencias nuevas (sin reemplazos): " + fmt.Sprint(len(ch))
-		if len(ch) > 0 {
-			plan += " · instalación privilegiada bloqueada en esta versión"
-			m.mu.Lock()
-			m.r.SystemChangesRequired = true
-			if component == "compute" {
-				m.r.ComputeBlocked = true
-			} else {
-				m.r.MediaBlocked = true
-			}
-			m.mu.Unlock()
+		preview, e = m.stackPreview("platform")
+		if e != nil {
+			return e
 		}
-		return nil
+		plan += "Firmware y microcódigo:\n" + preview + "\n"
 	}
 	if r.Compute {
 		if !has("pkexec") || !exists(computeadapter.Helper) || !exists(computeadapter.Probe) {
@@ -218,30 +187,17 @@ func (m *Application) preflight(r Request) error {
 		}
 	}
 	if r.Media {
-		if r.Mode == "clean" && exists(media) {
-			if !safeRoot(media) || (!recognizedLocal(media, "media") && !legacyLayout(media, "media")) {
-				m.mu.Lock()
-				m.r.MediaBlocked = true
-				m.mu.Unlock()
-				return errors.New("El directorio multimedia anterior es desconocido. Se conserva; puedes omitir este componente.")
-			}
-			if !managedLocal(media, "media") {
-				plan += "\nVídeo: la instalación anterior es externa y no se eliminará automáticamente."
-			}
+		preview, e := m.stackPreview("media")
+		if e != nil {
+			m.mu.Lock()
+			m.r.MediaBlocked = true
+			m.mu.Unlock()
+			return e
 		}
-		if exists(media+"/lib/dri/iHD_drv_video.so") && r.Mode != "clean" {
-			plan += "\nVídeo: instalación local presente, se comprobará."
-		} else if r.Mode != "clean" && m.nativeMediaOK() {
-			plan += "\nVídeo: iHD del sistema cubre la B580; se conserva."
-		} else {
-			plan += "\nVídeo: se comprobará primero el iHD del sistema. Si no cubre B580, alternativa local experimental con kernels libres."
-			if e := checkDeps(mediaDeps, "media"); e != nil {
-				return e
-			}
-		}
+		plan += "\nVídeo:\n" + preview
 	}
 	if r.InstallManager {
-		plan += "\nGraphics Software: verificar acceso al ejecutable instalado por el DEB."
+		plan += "\nGraphics Software: verificar acceso a la aplicación."
 	}
 	m.mu.Lock()
 	m.r.Plan = plan
@@ -250,10 +206,10 @@ func (m *Application) preflight(r Request) error {
 	return nil
 }
 func (m *Application) do(r Request) error {
-	if product == "manager" && !in([]string{"scan", "check-updates", "open-installer", "graphics", "compute", "media", "video", "restore-media", "launch", "open-font", "open-power", "open-display"}, r.Action) {
+	if product == "manager" && !in([]string{"scan", "check-updates", "open-installer", "graphics", "compute", "media", "video", "restore-media", "restore-native", "clean-native-backups", "telemetry-enable", "telemetry-disable", "compatibility", "integration-enable", "integration-disable", "sync-runtimes", "launch", "open-font", "open-power", "open-display"}, r.Action) {
 		return errors.New("Abre el asistente de actualizaciones independiente.")
 	}
-	if product == "installer" && !in([]string{"scan", "check-updates", "plan", "install", "reboot", "authorize"}, r.Action) {
+	if product == "installer" && !in([]string{"scan", "check-updates", "plan", "install", "reboot", "authorize", "refresh-indices"}, r.Action) {
 		return errors.New("Acción reservada al administrador instalado")
 	}
 	if testMode && r.Action != "scan" {
@@ -265,6 +221,15 @@ func (m *Application) do(r Request) error {
 			_ = m.authorize()
 		}
 		m.scan()
+		return nil
+	case "refresh-indices":
+		if e := m.requireAuthorization(checkAdmin); e != nil {
+			return e
+		}
+		if e := m.refreshRepositories(); e != nil {
+			return e
+		}
+		m.checkUpdates()
 		return nil
 	case "check-updates":
 		m.checkUpdates()
@@ -309,13 +274,47 @@ func (m *Application) do(r Request) error {
 			}
 		}
 		tasks := []installTask{
-			{"Graphics Driver (Mesa / Vulkan)", r.Mesa, func() error { return nil }},
+			{"Graphics Driver (Mesa / Vulkan)", r.Mesa, func() error { return m.stack("graphics") }},
+			{"Firmware y microcódigo Intel", r.Mesa, func() error { return m.stack("platform") }},
 			{"Intel Compute Runtime", r.Compute, func() error { return m.installNativeCompute() }},
-			{"Intel Media Driver", r.Media, func() error { return m.local("media", r.Mode) }},
+			{"Intel Media Driver", r.Media, func() error {
+				e := m.stack("media")
+				if e != nil && !errors.Is(e, errComponentCurrent) {
+					return e
+				}
+				if !m.nativeMediaOK() {
+					return errors.New("El controlador multimedia nativo no anuncia todas las capacidades necesarias; no se considera instalado correctamente.")
+				}
+				return e
+			}},
 			{"Graphics Software", r.InstallManager && product == "installer", installManager},
 		}
-		return m.runInstallTasks(tasks)
+		if e := m.runInstallTasks(tasks); e != nil {
+			return e
+		}
+		if r.Mesa || r.Compute || r.Media {
+			if !m.integrationConfigured() {
+				return m.offerIntegration()
+			}
+		}
+		return nil
 
+	case "telemetry-enable":
+		return m.telemetry(true)
+	case "telemetry-disable":
+		return m.telemetry(false)
+	case "compatibility":
+		m.platformCompatibility()
+		m.logIntegration()
+		return nil
+	case "integration-enable":
+		return m.offerIntegration()
+	case "integration-disable":
+		return m.disableIntegration()
+	case "sync-runtimes":
+		return m.syncRuntimes()
+	case "restore-native", "clean-native-backups":
+		return m.nativeRecovery(r.Action)
 	case "open-installer":
 		return startInstalledWizard()
 	case "graphics":
@@ -323,7 +322,10 @@ func (m *Application) do(r Request) error {
 	case "compute":
 		return m.computeTest()
 	case "media":
-		return m.mediaTest()
+		if !m.nativeMediaOK() {
+			return errors.New("El controlador multimedia nativo no ha superado la validación")
+		}
+		return nil
 	case "video":
 		return m.video()
 	case "restore-mesa":

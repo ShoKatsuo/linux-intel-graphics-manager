@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    systemctl disable --now intel-graphics-telemetry.service || true
+    systemctl disable --now intel-graphics-integration.timer || true
+    systemctl stop intel-graphics-integration.service || true
+fi

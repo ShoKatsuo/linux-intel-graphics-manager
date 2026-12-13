@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"graphicsmanager.local/community/internal/adapters/outbound/desktop"
+	hw "graphicsmanager.local/community/internal/adapters/outbound/hardware"
 	"graphicsmanager.local/community/internal/presentation"
 	"io"
 	"net/http"
@@ -35,7 +36,28 @@ func (m *Application) serve(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(m.r)
+		report := m.r
+		report.GPUs = append([]GPU(nil), m.r.GPUs...)
+		if product == "manager" {
+			if !testMode {
+				report.IntegrationStatus = integrationStatus()
+			}
+			sample := hw.ReadMemorySample()
+			for i := range report.GPUs {
+				g := &report.GPUs[i]
+				if v, ok := sample.Devices[g.PCI]; ok {
+					g.VRAM = gib(v.Total)
+					g.VRAMUsed = gib(v.Used)
+					if f, ok := v.Free(); ok {
+						g.VRAMFree = gib(f)
+					}
+				} else if g.Driver == "xe" && !hw.CanReadXeUsage() {
+					g.VRAMUsed = ""
+					g.VRAMFree = ""
+				}
+			}
+		}
+		json.NewEncoder(w).Encode(report)
 		return
 	}
 	if r.Method == "GET" && p == "apps" && product == "manager" {

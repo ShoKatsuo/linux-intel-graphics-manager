@@ -5,6 +5,8 @@ import (
 	"fmt"
 )
 
+var errComponentCurrent = errors.New("No hay cambios de versión en los repositorios configurados")
+
 var errComponentSkipped = errors.New("Componente omitido por el usuario")
 
 type installTask struct {
@@ -34,14 +36,14 @@ func (m *Application) runInstallTasks(tasks []installTask) error {
 		err := task.fn()
 		result := "Completado (consulta los detalles)"
 		switch {
+		case errors.Is(err, errComponentCurrent):
+			result = "Sin cambios: no hay candidato superior compatible"
 		case errors.Is(err, errComponentSkipped):
 			result = "Omitido: instalación anterior conservada"
 			skipped = true
 		case err != nil:
 			result = "Detenido: " + err.Error()
 			failures = append(failures, fmt.Errorf("%s: %w", task.name, err))
-		case task.name == "Graphics Driver (Mesa / Vulkan)":
-			result = "Sin cambios: controlador conservado"
 		}
 		m.mu.Lock()
 		m.r.Results[task.name] = result

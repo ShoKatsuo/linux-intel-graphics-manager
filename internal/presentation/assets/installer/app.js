@@ -32,8 +32,10 @@ function buttons() {
     for (const id of ['analyze', 'back', 'quit', 'reboot', 'tryHWE', 'keepMesa', 'skipBlocked']) $(id).disabled = busy;
     $('analyze').disabled = busy || !report.AdminAuthorized;
     $('checkVersions').disabled = busy || !report.AdminAuthorized;
+    $('refreshIndices').disabled = busy || !report.AdminAuthorized;
     text('quit', stage === 3 ? 'Salir' : 'Cancelar');
     for (const id of controls) $(id).disabled = busy || (!report.Supported && id !== 'manager');
+    $('clean').disabled=true; $('clean').checked=false;
 }
 function resetPlan() {
     approved = false;
@@ -95,14 +97,14 @@ function update(r) {
     text('oldmesa', p.Mesa || 'No detectado');
     text('candidate', r.GraphicsTarget || p['Mesa candidato APT'] || 'Por comprobar');
     text('oldcompute', p['Compute sistema'] || 'No instalado en el sistema');
-    text('oldmedia', p['Media local'] || '—');
+    text('oldmedia', p['Media sistema'] || 'No instalado');
     text('oldmanager', r.Installed ? (r.PackageVersion || 'Instalado') : 'No instalado');
     for (const [id,target] of [['compute','computeTarget'],['media','mediaTarget']]) {
         const row=driverUpdateRows(r).find(item=>item.ID===id);
-        text(target,row ? [row.Reference?row.Reference+' · '+tr('Referencia validada'):'',row.Upstream?'↑ '+row.Upstream+' · '+tr('Publicado por el proyecto'):''].filter(Boolean).join(' / '):'Por comprobar');
+        text(target,row ? [row.Candidate?row.Candidate+' · '+tr('Candidato del sistema'):'',row.Upstream?'↑ '+row.Upstream+' · '+tr('Publicado por el proyecto'):''].filter(Boolean).join(' / '):'Por comprobar');
     }
     renderDriverUpdates($('driverUpdates'),r);
-    if (updatesPending && !busy && r.LastAction==='check-updates' && stage===1) {updatesPending=false;schedulePlan();}
+    if (updatesPending && !busy && ['check-updates','refresh-indices'].includes(r.LastAction) && stage===1) {updatesPending=false;schedulePlan();}
     if (!restoredStage && r.LastAction === 'install') { restoredStage = true; if (!configured && stage === 0) page(2); }
     if (!configured && !busy) {
         configured = true;
@@ -156,7 +158,7 @@ async function action(name) {
     sending = true;
     busy = true;
     if (name === 'plan') { planPending = true; resetPlan(); }
-    if (name === 'check-updates') {updatesPending=true;resetPlan();}
+    if (['check-updates','refresh-indices'].includes(name)) {updatesPending=true;resetPlan();}
     buttons();
     try { await post('action', req(name)); }
     catch (error) {
@@ -177,6 +179,7 @@ $('next').onclick = () => {
 $('back').onclick = () => { clearTimeout(debounce); approved = false; page(0); };
 $('analyze').onclick = () => action('plan');
 $('checkVersions').onclick = () => action('check-updates');
+$('refreshIndices').onclick = () => action('refresh-indices');
 $('tryHWE').onclick = () => { $('choice').value = 'hwe'; schedulePlan(); };
 $('terms').onchange = buttons;
 $('skipBlocked').onclick = () => {

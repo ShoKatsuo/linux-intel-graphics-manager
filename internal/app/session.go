@@ -174,7 +174,7 @@ func (m *Application) runAction(r Request) error {
 func startInstalledWizard() error {
 	path := "/usr/bin/intel-graphics-installer"
 	if !exists(path) {
-		return errors.New("No se encontró el asistente DEB. Instala el paquete intel-graphics-assistant.")
+		return errors.New("No se encontró Graphics Driver Installer. Repara la instalación de la aplicación.")
 	}
 	c := exec.Command(path)
 	if e := c.Start(); e != nil {

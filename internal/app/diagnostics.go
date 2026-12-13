@@ -59,10 +59,7 @@ func (m *Application) video() error {
 	if !has("ffmpeg") {
 		return errors.New("FFmpeg no está instalado")
 	}
-	env, e := localEnv("media")
-	if e != nil {
-		return e
-	}
+	env := append(baseEnv(), "LIBVA_DRIVER_NAME=iHD")
 	t, e := os.MkdirTemp(state, "video-")
 	if e != nil {
 		return e

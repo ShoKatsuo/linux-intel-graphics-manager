@@ -31,7 +31,7 @@ func updateComponents(db map[string]string) []domain.Component {
 		row.Installed = db[row.Package]
 		switch row.ID {
 		case "compute":
-			if exists(compute + "/usr") {
+			if row.Installed == "" && exists(compute+"/usr") {
 				row.Local = catalog.ComputeVersion
 			}
 		case "levelzero":
@@ -39,7 +39,7 @@ func updateComponents(db map[string]string) []domain.Component {
 				row.Local = "1.36.0"
 			}
 		case "media":
-			if exists(media + "/lib/dri/iHD_drv_video.so") {
+			if row.Installed == "" && exists(media+"/lib/dri/iHD_drv_video.so") {
 				row.Local = catalog.MediaVersion
 			}
 		}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"graphicsmanager.local/community/internal/adapters/outbound/desktop"
 	hw "graphicsmanager.local/community/internal/adapters/outbound/hardware"
+	integration "graphicsmanager.local/community/internal/adapters/outbound/integration"
 	"graphicsmanager.local/community/internal/catalog"
 	"graphicsmanager.local/community/internal/platform"
 	"os"
@@ -102,6 +103,16 @@ func (m *Application) scan() {
 		inspectGraphicsAPIs(gs)
 	}
 	w := []string{}
+	if r, e := integration.ReadReport(); e == nil && !testMode {
+		for _, change := range r.Changes {
+			if change.State == "missing" || change.State == "older" {
+				w = append(w, "Controlador modificado fuera del asistente: "+change.Package+" · "+change.Approved+" → "+change.Installed)
+			}
+		}
+		if r.Error != "" {
+			w = append(w, "La integración de aplicaciones requiere revisión en Asistencia.")
+		}
+	}
 	detected := []string{}
 	for p := range db {
 		n := strings.Split(p, ":")[0]

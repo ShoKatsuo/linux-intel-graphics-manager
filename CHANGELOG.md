@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0-alpha.13
+
+- Add opt-in native driver baseline monitoring, preserve explicit graphics packages without fake versions or holds.
+- Reconcile the official Linyaps media extension and update existing Flatpak graphics extensions and Snap Mesa providers on request.
+- Track verified native transactions and recovery in the approved baseline.
+
+## 0.5.0-alpha.12
+
+- Apply reviewed native repository graphics, media and firmware updates instead of simulation-only results.
+- Check compute candidates even when the installed runtime works.
+- Offer opt-in local GPU memory accounting and bounded native package recovery.
+
 ## 0.5.0-alpha.11
 
 - Install and repair the native compute stack through a reviewed APT transaction and restricted administrative helper.

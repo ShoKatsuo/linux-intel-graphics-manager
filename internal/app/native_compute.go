@@ -28,6 +28,9 @@ func (m *Application) installNativeCompute() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	a := m.nativeComputeAdapter()
+	if a.Ready(ctx) {
+		return errComponentCurrent
+	}
 	return usecase.Install(ctx, a, func(p domain.Plan) bool {
 		rows := []string{"Se instalarán los componentes de cómputo en el sistema (APT).", "Origen: " + p.Source, "No se eliminarán paquetes ni se reducirán versiones.", "Cierra las aplicaciones que usen la GPU y conserva un punto de recuperación del sistema. APT no ofrece una reversión atómica.", "Cambios:"}
 		for _, c := range p.Changes {

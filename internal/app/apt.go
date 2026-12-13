@@ -274,23 +274,6 @@ func (m *Application) mesa(r Request) error {
 	m.mu.Unlock()
 	return nil
 }
-func (m *Application) deps(pkgs []string) error {
-	args := append([]string{"--no-remove", "--no-install-recommends", "install"}, pkgs...)
-	ch, e := m.sim("", nil, args)
-	if e != nil {
-		return e
-	}
-	for _, c := range ch {
-		if c.Old != "" {
-			return errf("Dependencias requieren actualizar %s. Bloqueado.", c.Package)
-		}
-	}
-	if len(ch) == 0 {
-		return nil
-	}
-	return errSystemChangesDisabled
-}
-
 func (m *Application) previewGraphicsRemoval(a *APT, db map[string]string) {
 	packages := append(append([]string{}, catalog.MesaPackages...), "libvulkan1")
 	targets := aptplan.Graphics32Targets(packages, db)

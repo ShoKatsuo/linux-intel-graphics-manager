@@ -1,0 +1,9 @@
+[Unit]
+Description=Community graphics integration check
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/intel-graphics-assistant/compute-admin integration audit
+TimeoutStartSec=20min
+UMask=0022

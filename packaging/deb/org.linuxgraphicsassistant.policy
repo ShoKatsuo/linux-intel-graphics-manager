@@ -14,10 +14,10 @@
     </defaults>
   </action>
   <action id="org.linuxgraphicsassistant.compute-install">
-    <description>Install native graphics compute packages</description>
-    <description xml:lang="es">Instalar los componentes de cómputo del sistema</description>
-    <message>Authorize the reviewed compute package transaction.</message>
-    <message xml:lang="es">Autoriza la instalación de los paquetes de cómputo revisados.</message>
+    <description>Manage native graphics components</description>
+    <description xml:lang="es">Administrar componentes gráficos del sistema</description>
+    <message>Authorize the reviewed graphics administration operation.</message>
+    <message xml:lang="es">Autoriza la operación gráfica administrativa revisada.</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>

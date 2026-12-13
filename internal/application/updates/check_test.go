@@ -40,7 +40,7 @@ func TestCheckSeparatesReferencesAndObservations(t *testing.T) {
 		t.Fatal(offline)
 	}
 	online := c.Execute(context.Background(), input, true)
-	if online.Components[0].UpstreamStatus != "newer" || online.Components[0].Reference != input[0].Reference || online.Components[1].UpstreamStatus != "unavailable" || online.Components[2].UpstreamStatus != "equal" || online.CheckedAt != "1970-01-01T00:00:00Z" {
+	if online.Components[0].UpstreamStatus != "newer" || online.Components[0].Reference != input[0].Reference || online.Components[1].UpstreamStatus != "unavailable" || online.Components[2].UpstreamStatus != "newer" || online.Components[2].UpstreamBaseline != "24.2.2" || online.CheckedAt != "1970-01-01T00:00:00Z" {
 		t.Fatal(online)
 	}
 	if input[0].Candidate != "" {
