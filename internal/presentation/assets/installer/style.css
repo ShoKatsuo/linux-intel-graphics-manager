@@ -267,3 +267,5 @@ footer { background:#0d1322; }
 
 .legal-copy {max-height:260px;overflow:auto;padding:12px;background:var(--bg,#101525);border:1px solid #52617b;border-radius:6px;}
 .legal-copy p {white-space:pre-wrap;margin:0;line-height:1.6;}
+
+.legal-summary {font-weight:600;color:var(--text);}

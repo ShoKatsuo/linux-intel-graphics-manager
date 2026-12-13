@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 )
 
 func newer(a, b string) bool {
@@ -158,7 +159,10 @@ func (m *Application) scan() {
 			}
 		}
 	}
+	system := systemInfo()
 	m.mu.Lock()
+	m.r.System = system
+	m.r.ScannedAt = time.Now().Format(time.RFC3339)
 	m.r.ProtectionStatus = protection
 	m.r.Distro, m.r.Family = platform.ParseOS(read("/etc/os-release"))
 	m.r.GPUs = gs

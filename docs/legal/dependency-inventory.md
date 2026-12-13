@@ -17,6 +17,7 @@
 | Linux kernel, DRM | GPL-2.0-only and per-file terms | External system |
 | FFmpeg | LGPL/GPL depending on build | External program; codec patent review required before redistribution |
 | APT, DPKG, GCC, Bash, Git | GPL-family and exceptions | External tools |
+| Node.js | MIT and additional bundled notices | Build-only JavaScript syntax validation; not packaged |
 | CMake, Ninja, Meson | BSD / Apache-2.0 | External build tools |
 | Docker Engine, Compose, BuildKit | Apache-2.0 | Development infrastructure |
 | PostgreSQL | PostgreSQL License | Development infrastructure |

@@ -24,6 +24,8 @@ type Report struct {
 	AdminStatus, ProtectionStatus             string
 	AdminAuthorized                           bool
 	GPUs                                      []GPU
+	System                                    SystemInfo
+	ScannedAt                                 string
 	Packages                                  map[string]string
 	Warnings                                  []string
 	Supported, Installed                      bool

@@ -9,6 +9,10 @@ if [ -n "$UNFORMATTED" ]; then
     printf 'Archivos sin formato gofmt:\n%s\n' "$UNFORMATTED" >&2
     exit 1
 fi
+# Validate the bundled interface in the build container, never on the host.
+for source in internal/presentation/assets/*/*.js; do
+    node --check "$source"
+done
 go vet ./...
 if ! go test -count=1 -json -covermode=atomic -coverpkg=./internal/... -coverprofile="$OUT/coverage.out" ./... > "$OUT/tests.json"; then
     cat "$OUT/tests.json" >&2

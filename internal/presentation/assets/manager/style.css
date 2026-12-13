@@ -316,3 +316,21 @@ dialog::backdrop {
     animation:none
   }
 }
+
+/* Adaptive navigation and hardware overview. */
+.nav-icon { width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round; }
+nav button .nav-label { color:inherit;width:auto;font-size:inherit;text-align:start; }
+nav button { transition:background .16s ease,color .16s ease; }
+.welcome { display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:146px;background:linear-gradient(110deg,var(--nav),var(--hero),var(--nav)); }
+.welcome h2 {font-size:28px;margin:6px 0;} .welcome h2 span {color:var(--blue);}
+.device-row { display:flex;align-items:center;gap:16px;text-align:start;width:100%;margin:0 0 12px; }
+.device-row > :nth-child(2) {flex:1;min-width:0;overflow-wrap:anywhere;}
+.device-symbol {display:grid;place-items:center;background:linear-gradient(135deg,#0068b5,#263e8e);color:white;width:54px;height:54px;border-radius:5px;font-size:13px;flex:none;}
+.device-row small {display:block;color:var(--muted);margin-top:6px;}
+.settings-tabs {display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px;}
+.settings-tabs button.active {border-bottom:3px solid var(--blue);}
+.info-row {display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere;}
+.info-row:last-child {border-bottom:0;}
+@media(max-width:1050px) { .layout {grid-template-columns:60px minmax(0,1fr);} nav button {justify-content:center;padding:12px 4px;} nav button .nav-label {display:none;} }
+@media(max-width:660px) { .welcome {align-items:flex-start;flex-direction:column;} .device-symbol {width:42px;height:42px;} }
+@media(prefers-reduced-motion:no-preference) { .page:not(.hidden) {animation:page-in .18s ease-out;} @keyframes page-in {from {opacity:0;transform:translateY(4px);} to {opacity:1;transform:translateY(0);}} }

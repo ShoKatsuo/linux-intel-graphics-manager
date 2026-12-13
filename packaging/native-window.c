@@ -73,7 +73,7 @@ int main(int argc, char **argv) {
     gtk_window_set_title(GTK_WINDOW(view.window), title);
     gtk_window_set_default_size(GTK_WINDOW(view.window), 1000, 720);
     gtk_window_set_wmclass(GTK_WINDOW(view.window), identity, identity);
-    gtk_window_set_icon_name(GTK_WINDOW(view.window), "intel-graphics-assistant-community");
+    gtk_window_set_icon_name(GTK_WINDOW(view.window), installer ? "intel-graphics-assistant-community" : "intel-graphics-software-community");
     g_signal_connect(view.window, "destroy", G_CALLBACK(gtk_main_quit), NULL);
     WebKitWebContext *context = webkit_web_context_new_ephemeral();
     webkit_web_context_set_network_proxy_settings(context, WEBKIT_NETWORK_PROXY_MODE_NO_PROXY, NULL);

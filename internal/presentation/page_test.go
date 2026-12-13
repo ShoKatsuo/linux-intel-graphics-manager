@@ -114,3 +114,21 @@ func TestPackagedTermsMatchDisplayedTerms(t *testing.T) {
 		}
 	}
 }
+
+func TestInstallerIndependentRiskNotice(t *testing.T) {
+	p := Page("installer", "test")
+	for _, value := range []string{"Este NO es el instalador oficial de Intel", "This is NOT the official Intel installer", "12. Confirmación", "12. Confirmation", "no añade restricciones", "no recopila ni envía telemetría"} {
+		if !strings.Contains(p, value) {
+			t.Fatal("missing legal notice", value)
+		}
+	}
+}
+
+func TestManagerAdaptiveHardwareOverview(t *testing.T) {
+	p := Page("manager", "test")
+	for _, value := range []string{`class="nav-icon"`, `id="systemCPU"`, `id="batteryCard"`, `id="resetPrefs"`, `id="checkTime"`, `data-settings="preferences"`, `@media(max-width:1050px)`} {
+		if !strings.Contains(p, value) {
+			t.Fatal("missing", value)
+		}
+	}
+}

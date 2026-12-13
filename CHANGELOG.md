@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0-alpha.7
+
+- Clarify independent community identity, installation risks and third-party licensing in bilingual notices.
+- Document legal and publication review gates; retain mandatory administrative checks.
+- Add adaptive navigation, original distinct application icons, local hardware overview and settings tabs.
+- Run bundled JavaScript syntax checks in the Docker quality pipeline.
+
 ## 0.5.0-alpha.6
 
 - Require successful system authorization before planning or installing and recheck authorization before changes.
