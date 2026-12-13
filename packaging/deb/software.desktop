@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Graphics Software
+Comment=Community graphics management for Intel hardware (unofficial)
+Comment[es]=Administración gráfica comunitaria no oficial para Intel
+Exec=/usr/bin/intel-graphics-manager
+Icon=intel-graphics-software-community
+StartupWMClass=intel-graphics-manager
+StartupNotify=true
+Terminal=false
+Categories=Settings;System;

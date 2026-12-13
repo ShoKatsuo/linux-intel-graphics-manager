@@ -1,64 +1,50 @@
-# Intel Graphics Community
+# Linux Graphics Assistant
 
-Proyecto privado, independiente de Intel. Contiene el asistente de instalación y Graphics Manager como ejecutables separados para Linux. Estado: alfa de desarrollo; no distribuir a usuarios finales todavía.
+An independent graphics driver setup and management project for Linux, initially focused on Intel Arc and integrated Intel graphics.
 
-## Desarrollo y compilación
+[Español](README.es.md) · [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-Requisito para compilar: Docker Engine con Compose v2 y BuildKit. Git es opcional para una copia de prueba. No se requiere Go, Make, Python ni compiladores en el host.
+> **Development alpha.** This project is not affiliated with or endorsed by Intel. It prepares and manages upstream drivers; it is not a driver manufacturer. Do not use this preview on production or mission-critical systems.
+
+## What it does
+
+- Detects Linux distributions, Intel GPUs and installed graphics components.
+- Plans APT transactions, checks multiarch compatibility, and previews conflicts without removing applications.
+- Installs or validates supported local compute and video runtimes. Both desktop programs are delivered in the same DEB.
+- Offers local recovery and per-application GPU profiles. System-wide driver changes and system package rollback are disabled pending a security review.
+
+## Compatibility
+
+| Platform | Status |
+| --- | --- |
+| Deepin 25, AMD64, Arc B580, `xe` | Experimental local runtime setup and diagnostics |
+| Debian, Ubuntu, Linux Mint and other APT-based distributions | Detection and planning research; not certified for installation |
+| Fedora, Arch, Manjaro | Distribution detection; installation backend not implemented |
+
+Hardware capabilities and driver support vary by distribution and GPU. A detected system is not a supported installation target. The current installation catalog contains validated references. The update checker compares locally indexed APT candidates and upstream publications separately. Upstream releases are not automatically approved for installation.
+
+## Build and test
+
+Docker Engine with Compose v2 and BuildKit is required for development. Go and GTK/WebKitGTK build dependencies are provided in the container, not installed on the development host.
 
 ```sh
-docker compose up --build
+docker compose up --build --exit-code-from builder
 ```
 
-El servicio `builder` ejecuta formato, vet, pruebas, cobertura, race y empaquetado en un contenedor Linux AMD64; termina al completar el trabajo. La imagen del compilador se fija mediante `GO_IMAGE` (usar un digest verificado para publicaciones). Los artefactos se escriben en `dist/` y los resultados en `reports/`. `reports/build-status.txt` indica el resultado de la última ejecución: solo usar los artefactos si dice `success`. Un fallo conserva los paquetes previos, pero no los valida para el código actual. El contenedor no instala controladores en el host, no solicita acceso a la GPU y no tiene acceso a la red durante la compilación. Las carpetas de salida se crean automáticamente. Docker utiliza los recursos del host donde se ejecuta su motor.
+The builder runs Go formatting checks, vet, unit tests, race detection and coverage before generating the DEB in `dist/`. Inspect `reports/build-status.txt` and verify `dist/SHA256SUMS` before testing a package. See [quality checks](docs/quality.md) for SonarQube; the release profile requires the Quality Gate.
 
-Para automatización, `docker compose up --build --exit-code-from builder` propaga el código de salida. `docker compose down` retira los contenedores y conserva los archivos generados.
+The DEB installs both applications, using GTK 3 and an embedded WebKitGTK view. It does not launch an external browser. The package manager handles runtime dependencies; the GUI runs as the normal user. Do not run it with sudo. For pre-alpha.9 installations, close both programs and run `/usr/bin/intel-graphics-installer --migrate-manager` once as the desktop user; future DEB upgrades update both applications together.
 
-Para probar en un equipo compatible, copia solamente el DEB generado y su `SHA256SUMS`. Verifica el checksum e instálalo mediante el gestor de paquetes gráfico o `sudo apt install ./<nombre-del-paquete>.deb`. Ejecuta el asistente desde el menú sin sudo. Selecciona solo Graphics Manager en la primera prueba. El diagnóstico APT y los controladores locales son funcionalidades de desarrollo, no una actualización de sistema aprobada para producción.
+## Contributing and reporting issues
 
-## Estructura
+Compatibility reports from different distributions and GPU families are welcome. Include the distribution, GPU model, kernel, graphics versions, desktop session and sanitized diagnostics. Never post passwords, access tokens or personal paths. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
-| Ruta | Responsabilidad |
-| --- | --- |
-| `cmd/installer` | Entrada del asistente y payload generado del manager |
-| `cmd/manager` | Entrada independiente del administrador |
-| `internal/app` | Orquestación, inventario, acceso a procesos, sesiones, runtimes y recuperación |
-| `internal/aptplan` | Reglas de planificación, versiones multiarch, bloqueo de eliminaciones |
-| `internal/platform` | Detección de distribución y familia |
-| `internal/catalog` | Referencias de controladores y hashes |
-| `internal/presentation` | Presentación local; HTML, CSS y JS separados por aplicación |
-| `internal/release` | Versión incorporada durante la compilación |
-| `packaging/deb` | Metadatos, recursos y entrada de escritorio |
-| `scripts` | Automatización interna de calidad, empaquetado y análisis |
-| `compose.yaml` | Punto de entrada del entorno de desarrollo |
-| `infrastructure/sonarqube` | Entorno opcional de análisis privado |
-| `docs` | Arquitectura, decisiones, calidad y hoja de ruta |
+## License and independence
 
-Las pruebas Go conviven con el código que ejercitan (`*_test.go`). Los datos de prueba no pertenecen al producto compilado. `dist/`, `reports/`, `.scannerwork/`, credenciales y binarios generados no se versionan.
+Original project code is licensed under [Apache-2.0](LICENSE). Upstream drivers and dependencies retain their own licenses; see [third-party software](docs/third-party.md) and [NOTICE](NOTICE). The Intel name identifies compatible hardware and upstream projects only. No Intel logo or affiliation is claimed. This software is provided without warranties to the extent permitted by law.
 
-## Versionado
+See [recovery copy policy](docs/backup-policy.md) for retention and rollback limits.
 
-`VERSION` es la fuente única de la versión del producto. Usamos SemVer 2.0.0: MAJOR.MINOR.PATCH y un sufijo opcional de prerelease. Ejemplo `0.5.0-alpha.3`; el DEB usa `0.5.0~alpha.3` para conservar el orden de paquetes. Etiquetas Git con prefijo `v`. Las versiones de controladores no son la versión de la aplicación. Mantener historial en `CHANGELOG.md`; no renombrar scripts cada vez que se cambia el código.
+## Acknowledgements and legal review
 
-## Calidad y SonarQube
-
-La compilación normal ejecuta todas las pruebas locales. SonarQube es opcional durante el desarrollo, no durante el perfil de publicación:
-
-- `docker compose --profile sonar up --build`: genera los reportes y analiza el código en un servidor privado previamente configurado.
-- `docker compose --profile release up --build`: agrega la etapa de publicación local, que depende del éxito del Quality Gate. Los paquetes aprobados se copian a `dist/release/`. No ejecutar ese servicio aislado ni saltar sus dependencias. Sigue siendo una alfa, no una certificación de compatibilidad.
-
-Consulta [docs/quality.md](docs/quality.md) para configurar las credenciales y el servidor privado. No se envía código a ningún servicio de análisis en la compilación normal.
-
-## Seguridad
-
-No ejecutamos el frontend como root. La instalación del DEB y la ejecución del asistente son operaciones distintas; no hay scripts de mantenedor que ejecuten un segundo APT. La actualización de Mesa y los cambios privilegiados quedan bloqueados en esta alfa hasta implementar y auditar un servicio de instalación con autorización gráfica Polkit y plan validado. Se mantienen la planificación APT, las pruebas locales y la instalación del manager por usuario. No se eliminan automáticamente aplicaciones ni datos de Steam. Los controladores del sistema no se cambian en esta versión.
-
-No se concede licencia de distribución pública del código del proyecto. Antes de publicar el producto, revisar licencias y obligaciones de los componentes redistribuidos. El código y las imágenes del proyecto no deben subirse a repositorios o servicios públicos sin autorización.
-
-## Identidad y compatibilidad del escritorio
-
-El nombre visible es Graphics Installer o Graphics Manager, con un icono original; Intel identifica el hardware compatible, no al autor del proyecto. No se incluye el logotipo oficial. En X11 la aplicación registra una clase de ventana estable y usa wmctrl para recuperar la ventana existente. xdotool es complementario para ajustar WM_CLASS y libnotify-bin para avisos si no se puede activar. Estos paquetes son recomendados, no controladores. En Wayland la reactivación depende del compositor; no se lanza una segunda ventana si ya hay una activa. La bandeja residente queda pendiente.
-
-La instalación limpia local conserva la versión anterior para recuperación. La reinstalación de Mesa requerirá una transacción APT auditada, no la eliminación previa indiscriminada de bibliotecas gráficas. Las simulaciones de retirada enumeran paquetes afectados, no garantizan que la actualización posterior sea viable.
-
-Se prevé una publicación abierta cuando el producto sea estable; la licencia aún no está decidida. Cualquier enlace de donaciones se limitará al repositorio.
+See [Acknowledgements](ACKNOWLEDGEMENTS.md), the [dependency inventory](docs/legal/dependency-inventory.md) and the [redistribution policy](docs/legal/redistribution-policy.md). Graphics Software is an independent application for Intel graphics, not the official Intel Graphics Software product. Public binary publication is blocked during this development preview.

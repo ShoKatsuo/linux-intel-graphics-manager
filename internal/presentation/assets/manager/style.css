@@ -346,3 +346,4 @@ nav button { transition:background .16s ease,color .16s ease; }
 @media(max-width:1050px){.layout{grid-template-columns:60px minmax(0,1fr)}nav button .nav-label{display:none}.notify-count{position:absolute;right:2px;top:3px}nav button{position:relative}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:850px){.system-grid{grid-template-columns:1fr}.settings-tabs{gap:10px}.pref-row{flex-wrap:wrap}.pref-row select{max-width:100%}}
 @media(max-width:540px){.metric-grid{grid-template-columns:1fr}.settings-heading{gap:8px}}
+#cards table {width:100%;border-collapse:collapse;font-size:13px;text-align:start}#cards th,#cards td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}#cards small{display:block;color:var(--muted)}

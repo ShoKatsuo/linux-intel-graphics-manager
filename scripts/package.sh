@@ -14,17 +14,19 @@ cp -R cmd internal go.mod "$WORK/"
 FLAGS="-s -w -X graphicsmanager.local/community/internal/release.Version=$VERSION"
 (
     cd "$WORK"
-    go build -trimpath -buildvcs=false -ldflags "$FLAGS" -o cmd/installer/payload/manager ./cmd/manager
+    go build -trimpath -buildvcs=false -ldflags "$FLAGS" -o manager ./cmd/manager
     go build -trimpath -buildvcs=false -ldflags "$FLAGS" -o installer ./cmd/installer
     ./installer --self-test
     ./installer --version | grep -F "installer $VERSION"
-    ./cmd/installer/payload/manager --version | grep -F "manager $VERSION"
+    ./manager --version | grep -F "manager $VERSION"
 )
 ROOT="$WORK/root"
 cc -O2 -Wall -Wextra -Wno-deprecated-declarations packaging/native-window.c -o "$WORK/graphics-window" $(pkg-config --cflags --libs gtk+-3.0 webkit2gtk-4.1)
 strip --strip-unneeded "$WORK/graphics-window"
 install -d "$ROOT/DEBIAN" "$ROOT/usr/bin" "$ROOT/usr/share/applications" "$ROOT/usr/share/icons/hicolor/scalable/apps" "$ROOT/usr/share/doc/intel-graphics-assistant"
 install -m 0755 "$WORK/installer" "$ROOT/usr/bin/intel-graphics-installer"
+install -m 0755 "$WORK/manager" "$ROOT/usr/bin/intel-graphics-manager"
+install -m 0644 packaging/deb/software.desktop "$ROOT/usr/share/applications/intel-graphics-manager-community.desktop"
 install -D -m 0755 "$WORK/graphics-window" "$ROOT/usr/lib/intel-graphics-assistant/graphics-window"
 install -m 0644 packaging/deb/assistant.desktop "$ROOT/usr/share/applications/intel-graphics-assistant-community.desktop"
 install -m 0644 packaging/deb/icon.svg "$ROOT/usr/share/icons/hicolor/scalable/apps/intel-graphics-assistant-community.svg"
@@ -52,6 +54,11 @@ sed -e "s/@VERSION@/$DEB_VERSION/g" packaging/deb/control.in > "$ROOT/DEBIAN/con
 DEB="intel-graphics-assistant_${DEB_VERSION}_amd64.deb"
 dpkg-deb --root-owner-group --build "$ROOT" "$WORK/$DEB"
 dpkg-deb --info "$WORK/$DEB" > /dev/null
+[ "$(dpkg-deb -f "$WORK/$DEB" Version)" = "$DEB_VERSION" ]
+dpkg-deb -x "$WORK/$DEB" "$WORK/verify"
+"$WORK/verify/usr/bin/intel-graphics-installer" --version | grep -F "installer $VERSION"
+"$WORK/verify/usr/bin/intel-graphics-manager" --version | grep -F "manager $VERSION"
+grep -Fx 'Exec=/usr/bin/intel-graphics-manager' "$WORK/verify/usr/share/applications/intel-graphics-manager-community.desktop"
 install -m 0644 "$WORK/$DEB" "$OUT/$DEB"
 (cd "$OUT" && sha256sum "$DEB" > SHA256SUMS)
 go version > "$OUT/BUILD-TOOLCHAIN.txt"

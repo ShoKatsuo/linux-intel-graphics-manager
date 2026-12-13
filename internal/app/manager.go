@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"graphicsmanager.local/community/internal/adapters/outbound/desktop"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,43 +10,7 @@ import (
 )
 
 func installManager() error {
-	if product == "manager" {
-		return nil
-	}
-	if len(managerPayload) == 0 {
-		return errors.New("No se encontró el administrador empaquetado")
-	}
-	var e error
-	src := "embedded"
-	dst := filepath.Join(home, ".local/bin/intel-graphics-manager")
-	if e = mkdir(filepath.Dir(dst)); e != nil {
-		return e
-	}
-	if src != dst {
-		f, e := os.CreateTemp(filepath.Dir(dst), ".igm-")
-		if e != nil {
-			return e
-		}
-		t := f.Name()
-		f.Close()
-		defer os.Remove(t)
-		if e = os.WriteFile(t, managerPayload, 0755); e != nil {
-			return e
-		}
-		if e = os.Chmod(t, 0755); e != nil {
-			return e
-		}
-		if e = os.Rename(t, dst); e != nil {
-			return e
-		}
-	}
-	d := filepath.Join(home, ".local/share/applications")
-	if e = mkdir(d); e != nil {
-		return e
-	}
-	esc := strings.NewReplacer("\\", "\\\\", "\"", "\\\"", "`", "\\`", "$", "\\$", "%", "%%").Replace(dst)
-	content := "[Desktop Entry]\nType=Application\nName=Graphics Software\nComment=Administración gráfica independiente\nExec=\"" + esc + "\"\nIcon=intel-graphics-software-community\nStartupWMClass=intel-graphics-manager\nStartupNotify=true\nTerminal=false\nCategories=Settings;System;\n"
-	return os.WriteFile(d+"/intel-graphics-manager-community.desktop", []byte(content), 0644)
+	return desktop.MigrateManager(home, desktop.ManagerBinary)
 }
 func (m *Application) launch(r Request) error {
 	if !in([]string{"system", "graphics", "compute", "media"}, r.Profile) {

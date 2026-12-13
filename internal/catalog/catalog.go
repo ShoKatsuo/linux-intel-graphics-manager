@@ -2,11 +2,12 @@
 package catalog
 
 const (
-	HWE             = "https://ci.deepin.com/repo/deepin/deepin-community/hwe-25/"
-	MediaVersion    = "26.3.5"
-	ComputeVersion  = "26.14.37833.4"
-	MesaReference   = "26.1.6-1deepin2"
-	VulkanReference = "1.4.309.0-1"
+	HWE               = "https://ci.deepin.com/repo/deepin/deepin-community/hwe-25/"
+	MediaVersion      = "26.3.5"
+	ComputeIGCVersion = "2.32.7"
+	ComputeVersion    = "26.14.37833.4"
+	MesaReference     = "26.1.6-1deepin2"
+	VulkanReference   = "1.4.309.0-1"
 )
 
 var MesaPackages = []string{"libegl-mesa0", "libgbm1", "libgl1-mesa-dri", "libglx-mesa0", "mesa-libgallium", "mesa-vulkan-drivers", "mesa-va-drivers", "mesa-vdpau-drivers"}

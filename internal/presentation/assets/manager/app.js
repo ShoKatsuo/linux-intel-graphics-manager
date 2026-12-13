@@ -64,11 +64,11 @@ function deviceRow(kind, title, subtitle) {
 }
 function renderHardware(r) {
     const packages=r.Packages || {}, gs=r.GPUs || [], system=r.System || {};
-    const key=JSON.stringify([gs,system,packages,r.ScannedAt,language]);
+    const key=JSON.stringify([gs,system,packages,r.ScannedAt,r.Updates,language]);
     if (key === hardwareKey) return;
     hardwareKey=key;
-    text('checkState',r.ScannedAt ? (r.MesaUpdateAvailable?'Actualización disponible':'Inventario local comprobado') : 'Analizando…');
-    $('checkTime').textContent=r.ScannedAt ? tr('Última comprobación local')+': '+new Date(r.ScannedAt).toLocaleString(language==='qu'?'es':language) : '';
+    text('checkState',updateSummary(r));
+    $('checkTime').textContent=r.Updates?.CheckedAt ? tr(r.Updates.UpstreamCheckedAt?'Última consulta en línea':'Última consulta local')+': '+new Date(r.Updates.UpstreamCheckedAt||r.Updates.CheckedAt).toLocaleString(language==='qu'?'es':language) : '';
     const g=$('gpus'), gpuDetails=$('systemGPU'); const opened=new Map([...gpuDetails.children].map(card=>[card.dataset.pci,[...card.querySelectorAll('details')].map(d=>d.open)])); g.replaceChildren(); gpuDetails.replaceChildren();
     for (const gpu of gs) {
         const card=tn('div','','card'); card.classList.add('device-card'); const head=tn('div','','device-heading'), title=tn('div',''); title.append(tn('span','GPU','kicker'),tn('h2',gpu.Name),tn('small',[gpu.VRAM,gpu.Kind].filter(Boolean).join(' · '))); head.append(title,tn('span','GPU','device-symbol gpu-symbol')); card.append(head);
@@ -85,11 +85,7 @@ function renderHardware(r) {
         const entry=tn('div','','info-row'); entry.append(tn('span',battery.Name+' · '+battery.Status),tn('strong',battery.Percent+'%')); batteries.append(entry);
     }
     $('batteryCard').classList.toggle('hidden',!batteries.children.length);
-    const cards=$('cards'); cards.replaceChildren();
-    const labels={'Mesa':'Graphics Driver (Mesa / Vulkan)','Vulkan Loader':'Vulkan Loader','Compute local':'Intel Compute Runtime','Media local':'Intel Media Driver'};
-    for (const [key,label] of Object.entries(labels)) {
-        const card=tn('div','','card');card.append(tn('small',label),tn('strong',packages[key] || 'No detectado')); cards.append(card);
-    }
+    renderDriverUpdates($('cards'),r);
 }
 function update(r) {
     report = r; busy = r.Busy;
@@ -171,15 +167,18 @@ function applyPreferences(){
 $('tray').onchange=()=>{preferences.tray=$('tray').checked;saveSettings();};
 $('notificationsEnabled').onchange=()=>{preferences.muteNotifications=!$('notificationsEnabled').checked;updateNotifications();saveSettings();};
 $('updateMode').onchange=()=>{preferences.updateMode=$('updateMode').value;updateNotifications();saveSettings();};
+function noticeKey() {return driverUpdateRows(report).filter(row=>row.RepositoryStatus==='newer'||row.UpstreamStatus==='newer').map(row=>row.ID+':'+row.Candidate+':'+row.Upstream).join('|');}
 function updateNotifications(){
-    const list=$('notificationsList'); if(!list)return;const key=report.MesaUpdateAvailable?'mesa:'+String((report.Packages||{})['Mesa candidato APT']):'';
+    const list=$('notificationsList'); if(!list)return;const key=noticeKey();
     const visible=key&&key!==preferences.dismissed&&!preferences.muteNotifications&&preferences.updateMode!=='manual';
     $('notifyCount').textContent=visible?'1':'';$('notifyCount').classList.toggle('hidden',!visible);$('notificationTitle').textContent=tr('Notificaciones')+' ('+(visible?1:0)+')';$('clearNotices').disabled=!visible;
-    if(list.dataset.key===String(visible?key:''))return;list.dataset.key=String(visible?key:'');list.replaceChildren();
+    if(list.dataset.key===String(visible?key:'')+'|'+language)return;list.dataset.key=String(visible?key:'')+'|'+language;list.replaceChildren();
     if(!visible){list.append(tn('p','No hay notificaciones','muted'));return;}
-    const row=tn('div','','card pref-row'), content=tn('div','');content.append(tn('b','Actualización del controlador disponible'),tn('small','Mesa: '+(report.Packages||{})['Mesa candidato APT']));const when=tn('small',report.ScannedAt?new Date(report.ScannedAt).toLocaleString(): '');content.append(when);const open=tn('button','Revisar','text-button');open.onclick=()=>action('open-installer');const remove=tn('button','Eliminar','text-button');remove.onclick=clearNotifications;row.append(content,open,remove);list.append(row);
+    const row=tn('div','','card pref-row'), content=tn('div','');content.append(tn('b','Hay versiones más recientes'));
+    for(const item of driverUpdateRows(report).filter(item=>item.RepositoryStatus==='newer'||item.UpstreamStatus==='newer')) content.append(tn('small',item.Name+': '+[item.RepositoryStatus==='newer'?item.Candidate:'',item.UpstreamStatus==='newer'?item.Upstream:''].filter(Boolean).join(' / ')));
+    content.append(tn('small','Requiere validación'));const open=tn('button','Revisar','text-button');open.onclick=()=>page('home');const remove=tn('button','Eliminar','text-button');remove.onclick=clearNotifications;row.append(content,open,remove);list.append(row);
 }
-function clearNotifications(){if(report.MesaUpdateAvailable){preferences.dismissed='mesa:'+String((report.Packages||{})['Mesa candidato APT']);saveSettings();}updateNotifications();}
+function clearNotifications(){preferences.dismissed=noticeKey();saveSettings();updateNotifications();}
 $('clearNotices').onclick=clearNotifications;
 $('notificationOrder').disabled=true;
 const legal=$('legalDialog');$('closeLegal').onclick=()=>legal.close();

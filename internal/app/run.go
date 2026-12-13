@@ -5,7 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"graphicsmanager.local/community/internal/aptplan"
+	"graphicsmanager.local/community/internal/domain/aptplan"
 	"graphicsmanager.local/community/internal/platform"
 	"net"
 	"net/http"
@@ -19,8 +19,8 @@ import (
 
 var serverHost string
 
-func Run(role string, payload []byte) {
-	product, managerPayload = role, payload
+func Run(role string) {
+	product = role
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
 		fmt.Printf("Intel Graphics %s %s (%s)\n", product, version, runtime.Version())
 		return
@@ -46,6 +46,14 @@ func Run(role string, payload []byte) {
 	if os.Geteuid() == 0 {
 		fmt.Fprintln(os.Stderr, "Ejecutar como usuario normal, sin sudo.")
 		os.Exit(1)
+	}
+	if len(os.Args) > 1 && os.Args[1] == "--migrate-manager" {
+		if err := installManager(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println("Graphics Software: acceso actualizado.")
+		return
 	}
 	if e := mkdir(state + "/logs"); e != nil {
 		panic(e)
@@ -96,7 +104,7 @@ func Run(role string, payload []byte) {
 		panic(e)
 	}
 	serverHost = ln.Addr().String()
-	m := &Application{token: hex.EncodeToString(b), answer: make(chan bool, 1), quit: make(chan struct{}), r: Report{Mode: mode, Status: "Preparando análisis", Packages: map[string]string{}, GPUs: []GPU{}, Warnings: []string{}}}
+	m := &Application{token: hex.EncodeToString(b), answer: make(chan bool, 1), quit: make(chan struct{}), r: Report{Mode: mode, ApplicationVersion: version, Status: "Preparando análisis", Packages: map[string]string{}, GPUs: []GPU{}, Warnings: []string{}}}
 	srv := &http.Server{Handler: http.HandlerFunc(m.serve), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	url := "http://" + serverHost + "/" + m.token + "/"
 	info := sessionInfo{URL: url, PID: os.Getpid()}

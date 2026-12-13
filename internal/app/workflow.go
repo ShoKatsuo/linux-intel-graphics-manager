@@ -3,7 +3,8 @@ package app
 import (
 	"errors"
 	"fmt"
-	"graphicsmanager.local/community/internal/aptplan"
+	"graphicsmanager.local/community/internal/domain/aptplan"
+	domain "graphicsmanager.local/community/internal/domain/updates"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,7 +39,8 @@ type Report struct {
 	RemovalNote                               string
 	Distro, Family, LastAction, Error         string
 	Results                                   map[string]string
-	MesaUpdateAvailable                       bool
+	Updates                                   domain.Report
+	ApplicationVersion, PackageVersion        string
 }
 type Application struct {
 	mu             sync.Mutex
@@ -247,7 +249,7 @@ func (m *Application) preflight(r Request) error {
 		}
 	}
 	if r.InstallManager {
-		plan += "\nGraphics Software: instalar ejecutable independiente y acceso de menú (sin sudo)."
+		plan += "\nGraphics Software: verificar acceso al ejecutable instalado por el DEB."
 	}
 	m.mu.Lock()
 	m.r.Plan = plan
@@ -256,10 +258,10 @@ func (m *Application) preflight(r Request) error {
 	return nil
 }
 func (m *Application) do(r Request) error {
-	if product == "manager" && !in([]string{"scan", "open-installer", "graphics", "compute", "media", "video", "restore-compute", "restore-media", "launch", "open-font", "open-power"}, r.Action) {
+	if product == "manager" && !in([]string{"scan", "check-updates", "open-installer", "graphics", "compute", "media", "video", "restore-compute", "restore-media", "launch", "open-font", "open-power"}, r.Action) {
 		return errors.New("Abre el asistente de actualizaciones independiente.")
 	}
-	if product == "installer" && !in([]string{"scan", "plan", "install", "reboot", "authorize"}, r.Action) {
+	if product == "installer" && !in([]string{"scan", "check-updates", "plan", "install", "reboot", "authorize"}, r.Action) {
 		return errors.New("Acción reservada al administrador instalado")
 	}
 	if testMode && r.Action != "scan" {
@@ -271,6 +273,9 @@ func (m *Application) do(r Request) error {
 			_ = m.authorize()
 		}
 		m.scan()
+		return nil
+	case "check-updates":
+		m.checkUpdates()
 		return nil
 	case "authorize":
 		return m.authorize()
@@ -319,8 +324,6 @@ func (m *Application) do(r Request) error {
 		}
 		return m.runInstallTasks(tasks)
 
-	case "manager":
-		return installManager()
 	case "open-installer":
 		return startInstalledWizard()
 	case "graphics":
@@ -382,7 +385,9 @@ func (m *Application) start(r Request) bool {
 		if e != nil {
 			m.log("DETENIDO: " + e.Error())
 		}
-		m.scan()
+		if r.Action != "scan" && r.Action != "check-updates" {
+			m.scan()
+		}
 		m.mu.Lock()
 		if e != nil {
 			m.r.Error = e.Error()

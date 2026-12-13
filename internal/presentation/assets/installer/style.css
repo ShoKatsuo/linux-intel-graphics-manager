@@ -273,3 +273,4 @@ footer { background:#0d1322; }
 /* Legal documents and diagnostics remain accessible for review. */
 body{-webkit-user-select:none;user-select:none}
 input,textarea,pre,.legal-copy,.legal-copy *{-webkit-user-select:text;user-select:text}
+#driverUpdates table{font-size:12px}#driverUpdates small{display:block}#checkVersions{margin:12px 0}

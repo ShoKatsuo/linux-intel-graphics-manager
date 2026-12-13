@@ -26,14 +26,14 @@
 <tbody>
 <tr><td><label><input id="mesa" type="checkbox" checked>Graphics Driver (Mesa / Vulkan)</label></td><td id="oldmesa"></td><td id="candidate"></td>
 </tr>
-<tr><td><label><input id="compute" type="checkbox" checked>Intel Compute Runtime</label></td><td id="oldcompute"></td><td>26.14.37833.4 · referencia local</td>
+<tr><td><label><input id="compute" type="checkbox" checked>Intel Compute Runtime</label></td><td id="oldcompute"></td><td id="computeTarget"></td>
 </tr>
-<tr><td><label><input id="media" type="checkbox" checked>Intel Media Driver</label></td><td id="oldmedia"></td><td>26.3.5 · referencia local</td>
+<tr><td><label><input id="media" type="checkbox" checked>Intel Media Driver</label></td><td id="oldmedia"></td><td id="mediaTarget"></td>
 </tr>
-<tr><td><label><input id="manager" type="checkbox" checked>Graphics Software</label></td><td id="oldmanager"></td><td>__VERSION__ · aplicación independiente</td>
+<tr><td><label><input id="manager" type="checkbox" checked>Graphics Software (verificar acceso)</label></td><td id="oldmanager"></td><td>__VERSION__ · incluido en el DEB</td>
 </tr>
 </tbody>
-</table><label><input id="clean" type="checkbox"><span>Realizar instalación limpia local<small>Reinstala los controladores locales seleccionados y conserva una copia de recuperación. Mesa solo se comprueba para actualización; su reinstalación todavía no está disponible.</small></span></label></div>
+</table><details><summary>Versiones de controladores</summary><div id="driverUpdates"></div></details><button id="checkVersions" type="button">Comprobar versiones publicadas</button><label><input id="clean" type="checkbox"><span>Realizar instalación limpia local<small>Reinstala los controladores locales seleccionados y conserva una copia de recuperación. Mesa solo se comprueba para actualización; su reinstalación todavía no está disponible.</small></span></label></div>
 <details><summary>Opciones avanzadas</summary><label>Origen de los controladores gráficos <select id="choice"><option value="official">Usar las fuentes habituales de mi sistema</option><option value="hwe">Buscar gráficos más recientes de Deepin (pruebas)</option></select></label><p>La alternativa de Deepin puede ofrecer controladores más nuevos, pero está en pruebas. Solo se consulta si la eliges; no modifica la configuración del sistema.</p>
 </details><div class="panel"><h2>Comprobación de compatibilidad</h2><div id="notice" role="status" aria-live="polite" class="muted">Comprobando la selección…</div><div id="alternatives" class="hidden"><p>Alternativas para continuar:</p><div class="actions alternatives"><button id="tryHWE" class="hidden">Buscar gráficos más recientes</button><button id="keepMesa" class="hidden">Conservar mis gráficos y continuar</button><button id="skipBlocked" class="hidden">Omitir los componentes bloqueados</button></div><details id="removal" class="hidden"><summary>Consultar qué se tendría que retirar</summary><p id="removalNote"></p><div id="removalList"></div></details></div>
 <details><summary>Detalles técnicos de los cambios</summary><pre id="plan"></pre>

@@ -31,7 +31,11 @@ func Page(product, version string) string {
 	if err != nil {
 		panic(err)
 	}
-	script = strings.ReplaceAll(string(locale), "__LOCALE__", SystemLanguage(os.Getenv)) + "\n" + script
+	updates, err := assets.ReadFile("assets/shared/updates.js")
+	if err != nil {
+		panic(err)
+	}
+	script = strings.ReplaceAll(string(locale), "__LOCALE__", SystemLanguage(os.Getenv)) + "\n" + string(updates) + "\n" + script
 	if product == "installer" {
 		return strings.NewReplacer("__STYLE__", read("style.css"), "__SCRIPT__", script, "__VERSION__", html.EscapeString(version), "__LANGUAGE_SELECTOR__", string(selector), "__TERMS_ES__", html.EscapeString(read("terms.es.txt")), "__TERMS_EN__", html.EscapeString(read("terms.en.txt"))).Replace(read("index.html"))
 	}

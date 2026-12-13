@@ -8,6 +8,6 @@ Depends: apt, dpkg, libgtk-3-0, libwebkit2gtk-4.1-0, polkitd | policykit-1
 Recommends: libnotify-bin
 Description: Community assistant for Intel graphics (development preview)
  Installs a graphical diagnostic and update planning assistant. The manager
- is installed separately from the assistant in the user's session.
+ is included as a separate executable, updated by the same package.
  System-level driver mutations are disabled pending an audited helper.
  Independent project; not affiliated with Intel.

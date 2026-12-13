@@ -59,27 +59,3 @@ func TestOriginAndHost(t *testing.T) {
 		}
 	}
 }
-func TestInstallManagerPayload(t *testing.T) {
-	oldHome, oldPayload, oldRole := home, managerPayload, product
-	defer func() { home, managerPayload, product = oldHome, oldPayload, oldRole }()
-	home = t.TempDir()
-	product = "installer"
-	managerPayload = nil
-	if err := installManager(); err == nil {
-		t.Fatal("missing payload accepted")
-	}
-	managerPayload = []byte("test payload")
-	if err := installManager(); err != nil {
-		t.Fatal(err)
-	}
-	p := filepath.Join(home, ".local/bin/intel-graphics-manager")
-	if read(p) != "test payload" {
-		t.Fatal("payload missing")
-	}
-	if i, e := os.Stat(p); e != nil || i.Mode().Perm() != 0755 {
-		t.Fatal(i, e)
-	}
-	if !strings.Contains(read(filepath.Join(home, ".local/share/applications/intel-graphics-manager-community.desktop")), "Exec=") {
-		t.Fatal("desktop missing")
-	}
-}

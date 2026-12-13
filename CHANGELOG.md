@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-alpha.9
+
+- Extract driver discovery into hexagonal domain, use case and outbound adapters; move APT planning rules to the domain.
+- Package installer and Graphics Software together; migrate recognized legacy launchers and verify matching packaged versions.
+- Compare installed drivers, cached APT candidates and upstream releases without changing validated installation targets.
+
 ## 0.5.0-alpha.8
 
 - Restore full settings navigation, license viewer and real sensor metrics.

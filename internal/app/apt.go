@@ -3,8 +3,8 @@ package app
 import (
 	"errors"
 	"fmt"
-	"graphicsmanager.local/community/internal/aptplan"
 	"graphicsmanager.local/community/internal/catalog"
+	"graphicsmanager.local/community/internal/domain/aptplan"
 	"os"
 	"path/filepath"
 	"regexp"

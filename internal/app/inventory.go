@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"graphicsmanager.local/community/internal/adapters/outbound/desktop"
 	"graphicsmanager.local/community/internal/catalog"
 	"graphicsmanager.local/community/internal/platform"
 	"os"
@@ -117,29 +118,17 @@ func (m *Application) scan() {
 	if len(gs) == 0 {
 		w = append(w, "No se detectaron dispositivos gráficos Intel accesibles.")
 	}
+	updates := checkDriverVersions(db, false)
 	candidate := "No disponible"
-	if has("apt-cache") {
-		if o, e := capture("", nil, "apt-cache", "policy", "libgl1-mesa-dri:amd64"); e == nil {
-			for _, line := range strings.Split(o, "\n") {
-				line = strings.TrimSpace(line)
-				if strings.HasPrefix(line, "Candidate:") {
-					candidate = strings.TrimSpace(strings.TrimPrefix(line, "Candidate:"))
-				}
-			}
+	for _, row := range updates.Components {
+		if row.ID == "mesa" && row.Candidate != "" {
+			candidate = row.Candidate
 		}
 	}
 	p := map[string]string{"Sistema": read("/etc/os-release"), "Mesa": db["libgl1-mesa-dri:amd64"], "Mesa candidato APT": candidate, "Vulkan Loader": db["libvulkan1:amd64"], "LibVA sistema": db["libva2:amd64"], "Media sistema": db["intel-media-va-driver-non-free:amd64"], "Compute local": "No detectado", "Media local": "No detectado", "Aplicaciones y bibliotecas detectadas (sin implicar conflicto)": strings.Join(detected, ", ")}
-	if has("apt-cache") {
-		for _, pkg := range []string{"intel-media-va-driver-non-free", "intel-media-va-driver", "intel-opencl-icd", "libze-intel-gpu1"} {
-			o, e := capture("", nil, "apt-cache", "policy", pkg)
-			if e == nil {
-				for _, l := range strings.Split(o, "\n") {
-					l = strings.TrimSpace(l)
-					if strings.HasPrefix(l, "Candidate:") {
-						p["APT "+pkg] = strings.TrimSpace(strings.TrimPrefix(l, "Candidate:"))
-					}
-				}
-			}
+	for _, row := range updates.Components {
+		if row.ID == "media" {
+			p["Media sistema"] = row.Installed
 		}
 	}
 	if exists(compute + "/usr") {
@@ -167,10 +156,10 @@ func (m *Application) scan() {
 		}
 	}
 	system := systemInfo()
-	mesaUpdate := db["libgl1-mesa-dri:amd64"] != "" && candidate != "No disponible" && candidate != "(none)" && newer(candidate, db["libgl1-mesa-dri:amd64"])
 	m.mu.Lock()
 	m.r.System = system
-	m.r.MesaUpdateAvailable = mesaUpdate
+	m.r.Updates = updates.WithPreviousUpstream(m.r.Updates)
+	m.r.PackageVersion = db["intel-graphics-assistant:amd64"]
 	m.r.ScannedAt = time.Now().Format(time.RFC3339)
 	m.r.ProtectionStatus = protection
 	m.r.Distro, m.r.Family = platform.ParseOS(read("/etc/os-release"))
@@ -178,7 +167,7 @@ func (m *Application) scan() {
 	m.r.Packages = p
 	m.r.Warnings = w
 	m.r.Supported = supported()
-	m.r.Installed = exists(filepath.Join(home, ".local/bin/intel-graphics-manager"))
+	m.r.Installed = exists(desktop.ManagerBinary)
 	m.mu.Unlock()
 	m.log("Análisis local completado. Las aplicaciones y archivos personales no se modifican.")
 }

@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const controls = ['mesa', 'compute', 'media', 'manager', 'clean', 'choice'];
 let stage = 0, busy = true, approved = false, lastPrompt = '', ended = false, report = {}, configured = false, restoredStage = false;
-let epoch = 0, sending = false, reading = false, planPending = false, debounce;
+let epoch = 0, sending = false, reading = false, planPending = false, updatesPending = false, debounce;
 function text(id, value) { $(id).textContent = tr(value || ''); }
 function show(id, visible) { $(id).classList.toggle('hidden', !visible); }
 function req(Action) {
@@ -31,6 +31,7 @@ function buttons() {
     $('next').disabled = busy || !report.AdminAuthorized || ! $('terms').checked || (stage === 1 && !approved);
     for (const id of ['analyze', 'back', 'quit', 'reboot', 'tryHWE', 'keepMesa', 'skipBlocked']) $(id).disabled = busy;
     $('analyze').disabled = busy || !report.AdminAuthorized;
+    $('checkVersions').disabled = busy || !report.AdminAuthorized;
     text('quit', stage === 3 ? 'Salir' : 'Cancelar');
     for (const id of controls) $(id).disabled = busy || (!report.Supported && id !== 'manager');
 }
@@ -95,7 +96,13 @@ function update(r) {
     text('candidate', r.GraphicsTarget || p['Mesa candidato APT'] || 'Por comprobar');
     text('oldcompute', p['Compute local'] || '—');
     text('oldmedia', p['Media local'] || '—');
-    text('oldmanager', r.Installed ? 'Instalado' : 'No instalado');
+    text('oldmanager', r.Installed ? (r.PackageVersion || 'Instalado') : 'No instalado');
+    for (const [id,target] of [['compute','computeTarget'],['media','mediaTarget']]) {
+        const row=driverUpdateRows(r).find(item=>item.ID===id);
+        text(target,row ? [row.Reference?row.Reference+' · '+tr('Referencia validada'):'',row.Upstream?'↑ '+row.Upstream+' · '+tr('Publicado por el proyecto'):''].filter(Boolean).join(' / '):'Por comprobar');
+    }
+    renderDriverUpdates($('driverUpdates'),r);
+    if (updatesPending && !busy && r.LastAction==='check-updates' && stage===1) {updatesPending=false;schedulePlan();}
     if (!restoredStage && r.LastAction === 'install') { restoredStage = true; if (!configured && stage === 0) page(2); }
     if (!configured && !busy) {
         configured = true;
@@ -149,11 +156,13 @@ async function action(name) {
     sending = true;
     busy = true;
     if (name === 'plan') { planPending = true; resetPlan(); }
+    if (name === 'check-updates') {updatesPending=true;resetPlan();}
     buttons();
     try { await post('action', req(name)); }
     catch (error) {
         busy = false;
         planPending = false;
+        updatesPending = false;
         text('notice', error.message);
         text('installstatus', error.message);
         if (stage === 3) text('finishText', error.message);
@@ -162,11 +171,12 @@ async function action(name) {
 }
 $('next').onclick = () => {
     if (!report.AdminAuthorized || busy || !$('terms').checked) return;
-    if (stage === 0) { page(1); schedulePlan(); }
+    if (stage === 0) { page(1); action('check-updates'); }
     else if (approved) { page(2); action('install'); }
 };
 $('back').onclick = () => { clearTimeout(debounce); approved = false; page(0); };
 $('analyze').onclick = () => action('plan');
+$('checkVersions').onclick = () => action('check-updates');
 $('tryHWE').onclick = () => { $('choice').value = 'hwe'; schedulePlan(); };
 $('terms').onchange = buttons;
 $('skipBlocked').onclick = () => {

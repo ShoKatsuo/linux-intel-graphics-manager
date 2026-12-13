@@ -147,3 +147,17 @@ func TestManagerReferenceSections(t *testing.T) {
 		t.Fatal("navigation order")
 	}
 }
+
+func TestSharedUpdateReport(t *testing.T) {
+	for _, role := range []string{"installer", "manager"} {
+		page := Page(role, "0.5.0-alpha.9")
+		for _, want := range []string{"function renderDriverUpdates", "check-updates", "UpstreamCheckedAt", "Referencia validada", "0.5.0-alpha.9"} {
+			if !strings.Contains(page, want) {
+				t.Fatalf("%s: missing %s", role, want)
+			}
+		}
+		if strings.Contains(page, "26.14.37833.4 · referencia local") || strings.Contains(page, "26.3.5 · referencia local") {
+			t.Fatalf("%s: hardcoded presentation versions", role)
+		}
+	}
+}

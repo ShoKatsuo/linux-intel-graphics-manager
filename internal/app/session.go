@@ -70,6 +70,9 @@ func getSession(path string) (sessionInfo, error) {
 	if e = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&report); e != nil || report.Mode != product {
 		return s, errors.New("sesión distinta")
 	}
+	if report.ApplicationVersion != version {
+		return s, errors.New("Hay una versión anterior en ejecución; ciérrala antes de abrir la nueva.")
+	}
 	return s, nil
 }
 func saveSession(path string, s sessionInfo) error {
@@ -97,6 +100,8 @@ func reactivate(path string) error {
 			if err = requestActivation(s); err == nil {
 				return nil
 			}
+		} else if strings.Contains(err.Error(), "versión anterior") {
+			return err
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
@@ -146,7 +151,7 @@ func (m *Application) watchSession() {
 	}
 }
 func (m *Application) acquireOperation(action string) (*os.File, error) {
-	if action == "scan" || action == "open-installer" {
+	if action == "scan" || action == "check-updates" || action == "open-installer" {
 		return nil, nil
 	}
 	// Also coordinates with 0.2/0.3, which used session.lock for their entire lifetime.
