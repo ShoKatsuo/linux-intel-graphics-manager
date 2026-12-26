@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.5.0-alpha.28
+
+- Retain only current and previous verified package artifacts after successful builds.
+- Rotate managed operation logs and retain validated local source profiles, preserving in-use and unrecognized files.
+- Retain one previous managed Linglong bridge and prune sealed global releases only after confirmation.
+
+## 0.5.0-alpha.27
+
+- Probe EGL X11 and GBM separately in the native graphics pilot; do not fail an X11 activation because Wayland is absent. Require actual Intel accelerated contexts with the selected Mesa version.
+- Report the failing stage and retain its full diagnostic in the operation log.
+
+## 0.5.0-alpha.26
+
+- Add an opt-in native amd64 Mesa and Vulkan Loader pilot built from official tagged sources by a dedicated unprivileged account.
+- Validate OpenGL, EGL X11/GBM and Vulkan before and after system loader selection; retain native packages and recover on an unconfirmed trial boot.
+- Report ANV separately when the native ICD manifest bypasses the overlay. Preserve Linglong oneAPI and RTAS.
+
+## 0.5.0-alpha.25
+
+- Validate an actual GPU-only Cycles render with Embree enabled before accepting the Linglong bridge.
+- Reuse packaged RTAS or build the official stable source with static TBB; retain the prior bridge on failure.
+
+## 0.5.0-alpha.24
+
+- Add a version-gated, reversible per-user Linyaps compute bridge for store Blender, using installed Intel libraries and a real oneAPI device enumeration.
+- Provide repair and removal actions without reinstalling native drivers; do not override global runtime paths.
+
+## 0.5.0-alpha.23
+
+- Link staged LibVA explicitly for all media CMake targets and verify C/C++ linking before compilation.
+- Validate actual Vulkan loader and ANV initialization during vulkaninfo, including dynamically loaded libraries.
+
+## 0.5.0-alpha.22
+
+- Resolve the required Wayland EGL backend before graphics builds, with a matching upstream header fallback.
+- Preserve the first substantive build error in the component result.
+
+## 0.5.0-alpha.21
+
+- Explicitly pass the staged LibVA headers to the media build and verify them before compilation.
+- Retry empty native compute plans with verified official archives.
+- Preserve source configuration diagnostics and label failing build stages.
+
+## 0.5.0-alpha.20
+
+- Resolve stable tags for tag-only upstream repositories.
+- Build current Mesa and Vulkan Loader from upstream in a validated local profile.
+- Enable clean rebuilds of managed source runtimes without purging system graphics.
+
+## 0.5.0-alpha.19
+
+- Resolve current stable Intel Media Driver and build a validated isolated media stack when native APT cannot supply it.
+- Reuse the authorized administrative session for fixed build prerequisites.
+- Request Deepin maintenance automatically only after confirmed read-only failures; avoid automatic restoration that could discard changes.
+
 ## 0.5.0-alpha.18
 
 - Authorize a restricted, pipe-based administrative session for the installer lifetime without storing credentials.

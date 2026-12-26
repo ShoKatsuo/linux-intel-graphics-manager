@@ -126,3 +126,18 @@ func (r Releases) ComputeBundle(ctx context.Context) ([]catalog.Artifact, string
 	result = append(result, a)
 	return result, rel.Tag, nil
 }
+
+// Preserve the exact publisher tag (some releases omit the v prefix).
+func (r Releases) RayTracingTag(ctx context.Context) (string, error) {
+	rel, err := r.binary(ctx, "intel/level-zero-raytracing-support", "latest")
+	if err != nil {
+		return "", err
+	}
+	if !regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+$`).MatchString(rel.Tag) {
+		return "", fmt.Errorf("invalid RTAS release tag")
+	}
+	if cmp, ok := domain.Compare(strings.TrimPrefix(rel.Tag, "v"), "1.2.3"); !ok || cmp < 0 {
+		return "", fmt.Errorf("RTAS release below static TBB reference")
+	}
+	return rel.Tag, nil
+}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	computeadapter "graphicsmanager.local/community/internal/adapters/outbound/compute"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -71,13 +73,16 @@ func (m *Application) log(s string) {
 		m.r.Log = m.r.Log[len(m.r.Log)-130000:]
 	}
 	if m.logpath != "" {
-		if f, e := os.OpenFile(m.logpath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600); e == nil {
+		if f, e := os.OpenFile(m.logpath, os.O_APPEND|os.O_CREATE|os.O_WRONLY|syscall.O_NOFOLLOW, 0600); e == nil {
 			fmt.Fprintln(f, s)
 			f.Close()
 		}
 	}
 }
 func (m *Application) run(dir string, env []string, cmd string, args ...string) error {
+	return m.runObserved(dir, env, nil, cmd, args...)
+}
+func (m *Application) runObserved(dir string, env []string, observe func(string), cmd string, args ...string) error {
 	m.log("› " + cmd + " " + strings.Join(args, " "))
 	c := exec.Command(cmd, args...)
 	c.Dir = dir
@@ -93,13 +98,16 @@ func (m *Application) run(dir string, env []string, cmd string, args ...string) 
 	if e = c.Start(); e != nil {
 		return e
 	}
-	buf := make([]byte, 8192)
+	r := bufio.NewReader(p)
 	for {
-		n, e := p.Read(buf)
-		if n > 0 {
-			m.log(string(buf[:n]))
+		line, err := r.ReadString('\n')
+		if len(line) > 0 {
+			if observe != nil {
+				observe(line)
+			}
+			m.log(line)
 		}
-		if e != nil {
+		if err != nil {
 			break
 		}
 	}
@@ -154,31 +162,21 @@ func (m *Application) preflight(r Request) error {
 	}
 	plan := ""
 	if r.Mesa {
-		if r.Choice == "hwe" && !configuredHWE() {
-			if e := m.mesa(graphicsRequest(r)); e != nil {
-				return e
-			}
-			return errors.New("Se consultó HWE sin modificar fuentes. La instalación de esta alternativa requiere configurar primero el repositorio oficial de Deepin.")
+		plan += "Gráficos: Mesa (Iris y ANV) y Vulkan Loader desde publicaciones oficiales cuando APT no ofrezca las versiones estables; compilación en perfil local validado.\n"
+		if r.Mode == "clean" {
+			plan += "Reinstalación limpia: reconstrucción de Mesa, Vulkan y vídeo en directorios nuevos; no se purgan paquetes del escritorio.\n"
 		}
-		preview, e := m.stackPreview("graphics")
-		if e != nil {
-			m.mu.Lock()
-			m.r.MesaBlocked = true
-			m.r.AlternativeHWE = true
-			m.mu.Unlock()
-			return e
+		if preview, e := m.stackPreview("platform"); e == nil {
+			plan += "Firmware y microcódigo:\n" + preview + "\n"
+		} else {
+			plan += "Firmware: revisión APT pendiente.\n"
 		}
-		plan += "Gráficos:\n" + preview + "\n"
-		if r.Choice == "hwe" {
-			plan += "HWE: solo se aplica si el repositorio ya está configurado en el sistema; no se añaden fuentes automáticamente.\n"
-		}
-		preview, e = m.stackPreview("platform")
-		if e != nil {
-			return e
-		}
-		plan += "Firmware y microcódigo:\n" + preview + "\n"
+
 	}
 	if r.Compute {
+		if exists("/usr/bin/ll-cli") {
+			plan += "\nIntegración Linglong: comprobar Blender de la tienda y reparar el acceso oneAPI del usuario si falla; se revierte si la comprobación no supera la prueba."
+		}
 		if !has("pkexec") || !exists(computeadapter.Helper) || !exists(computeadapter.Probe) {
 			m.mu.Lock()
 			m.r.ComputeBlocked = true
@@ -187,18 +185,11 @@ func (m *Application) preflight(r Request) error {
 		}
 		plan += "\nCómputo: Level Zero, OpenCL y dependencias mediante APT. Se consulta la publicación estable oficial y su compilador asociado; se mostrará el plan exacto antes de pedir autorización. No se eliminarán paquetes ni se reducirán versiones."
 		if r.Mode == "clean" {
-			plan += "\nLa opción limpia no desinstala los paquetes de cómputo del sistema; se conserva una instalación nativa compatible."
+			plan += "\nLa opción limpia fuerza la transacción de reparación/reinstalación de cómputo sin desinstalar previamente los paquetes."
 		}
 	}
 	if r.Media {
-		preview, e := m.stackPreview("media")
-		if e != nil {
-			m.mu.Lock()
-			m.r.MediaBlocked = true
-			m.mu.Unlock()
-			return e
-		}
-		plan += "\nVídeo:\n" + preview
+		plan += "\nVídeo: se resolverá la última publicación estable de Intel. Si APT no ofrece esa versión funcional, se compilarán Media Driver, LibVA, GmmLib y vainfo para el perfil Vídeo local.\n"
 	}
 	if r.InstallManager {
 		plan += "\nGraphics Software: verificar acceso a la aplicación."
@@ -210,7 +201,7 @@ func (m *Application) preflight(r Request) error {
 	return nil
 }
 func (m *Application) do(r Request) error {
-	if product == "manager" && !in([]string{"scan", "check-updates", "open-installer", "graphics", "compute", "media", "video", "restore-media", "restore-native", "clean-native-backups", "telemetry-enable", "telemetry-disable", "compatibility", "integration-enable", "integration-disable", "sync-runtimes", "launch", "open-font", "open-power", "open-display"}, r.Action) {
+	if product == "manager" && !in([]string{"scan", "check-updates", "open-installer", "graphics", "compute", "media", "video", "restore-media", "restore-native", "clean-native-backups", "telemetry-enable", "telemetry-disable", "compatibility", "integration-enable", "integration-disable", "linglong-compute", "linglong-compute-remove", "sync-runtimes", "global-graphics", "global-confirm", "global-restore", "launch", "open-font", "open-power", "open-display"}, r.Action) {
 		return errors.New("Abre el asistente de actualizaciones independiente.")
 	}
 	if product == "installer" && !in([]string{"scan", "check-updates", "plan", "install", "reboot", "authorize", "refresh-indices"}, r.Action) {
@@ -225,11 +216,6 @@ func (m *Application) do(r Request) error {
 			_ = m.authorize()
 		}
 		m.scan()
-		if product == "installer" && !testMode && m.admin != nil && m.admin.Alive() && maintenance.StatusNow(nil).Phase == "close-unverified" {
-			e := m.restoreProtection()
-			m.scan()
-			return e
-		}
 		return nil
 	case "refresh-indices":
 		if e := m.requireAuthorization(); e != nil {
@@ -290,32 +276,19 @@ func (m *Application) do(r Request) error {
 		}
 		tasks := []installTask{
 			{"Firmware y microcódigo Intel", r.Mesa, func() error { return m.stack("platform") }},
-			{"Graphics Driver (Mesa / Vulkan)", r.Mesa, func() error { return m.stack("graphics") }},
-			{"Intel Compute Runtime", r.Compute, func() error { return m.installNativeCompute() }},
-			{"Intel Media Driver", r.Media, func() error {
-				e := m.stack("media")
-				if e != nil && !errors.Is(e, errComponentCurrent) && !errors.Is(e, errComponentUnavailable) {
-					return e
-				}
-				if !m.nativeMediaOK() {
-					return errors.New("El controlador multimedia nativo no anuncia todas las capacidades necesarias; no se considera instalado correctamente.")
-				}
-				return e
-			}},
+			{"Graphics Driver (Mesa / Vulkan)", r.Mesa, func() error { return m.installLatestGraphics(r.Mode == "clean") }},
+			{"Intel Compute Runtime", r.Compute, func() error { return m.installNativeCompute(r.Mode == "clean") }},
+			{"Integración Linglong (oneAPI)", r.Compute && exists("/usr/bin/ll-cli"), m.linglongComputeRepair},
+			{"Intel Media Driver", r.Media, func() error { return m.installLatestMedia(r.Mode == "clean") }},
 			{"Graphics Software", r.InstallManager && product == "installer", installManager},
 		}
 		installErr := m.runInstallTasks(tasks)
 		if product == "installer" && errors.Is(installErr, maintdomain.ErrRequired) {
-			if m.ask("Deepin no permitió escribir los controladores mediante APT. Para continuar se necesita habilitar temporalmente el mantenimiento y reiniciar. La protección se restaurará al finalizar. Guarda tu trabajo; Deepin puede revertir cambios al restaurarla. ¿Continuar?") {
-				if e := m.adminRun("maintenance", "open"); e != nil {
-					return errors.Join(installErr, e)
-				}
-				m.log("Mantenimiento preparado. Reinicia y vuelve a abrir el instalador para continuar.")
+			if e := m.adminRun("maintenance", "open"); e != nil {
+				return errors.Join(installErr, e)
 			}
+			m.log("Mantenimiento preparado. Reinicia y vuelve a abrir el instalador para continuar.")
 			return installErr
-		}
-		if product == "installer" {
-			installErr = errors.Join(installErr, m.restoreProtection())
 		}
 		if installErr != nil {
 			return installErr
@@ -335,6 +308,12 @@ func (m *Application) do(r Request) error {
 		m.platformCompatibility()
 		m.logIntegration()
 		return nil
+	case "global-graphics", "global-confirm", "global-restore":
+		return m.globalGraphics(r.Action)
+	case "linglong-compute":
+		return m.linglongComputeRepair()
+	case "linglong-compute-remove":
+		return m.linglongComputeRemove()
 	case "integration-enable":
 		return m.offerIntegration()
 	case "integration-disable":
@@ -350,6 +329,9 @@ func (m *Application) do(r Request) error {
 	case "compute":
 		return m.computeTest()
 	case "media":
+		if dir, v := currentSourceMedia(); dir != "" {
+			return m.verifySourceMedia(dir, v)
+		}
 		if !m.nativeMediaOK() {
 			return errors.New("El controlador multimedia nativo no ha superado la validación")
 		}
@@ -401,11 +383,24 @@ func (m *Application) start(r Request) bool {
 	m.r.RemovalPreview = nil
 	m.r.RemovalNote = ""
 	m.logpath = filepath.Join(state, "logs", stamp()+".log")
+	logLock, logErr := takeLock(m.logpath)
+	if logErr != nil {
+		m.logpath = ""
+	}
 	m.mu.Unlock()
 	go func() {
 		e := m.runAction(r)
+		if r.Action == "scan" && !testMode {
+			// Serialize with updates and managed application launches.
+			if maintenanceLock, err := takeLock(filepath.Join(state, "session.lock")); err == nil {
+				m.retainSourceProfiles(graphicsRoot(), "graphics", "")
+				m.retainSourceProfiles(mediaRoot(), "media", "")
+				maintenanceLock.Close()
+			}
+		}
 		if e != nil {
 			m.log("DETENIDO: " + e.Error())
+			m.log("Registro completo: " + m.logpath)
 		}
 		if r.Action != "scan" && r.Action != "check-updates" {
 			m.scan()
@@ -417,6 +412,11 @@ func (m *Application) start(r Request) bool {
 		} else {
 			m.r.Status = "Operación finalizada"
 		}
+		m.logpath = ""
+		if logLock != nil {
+			logLock.Close()
+		}
+		pruneOperationLogs(filepath.Join(state, "logs"), time.Now())
 		m.r.Busy = false
 		m.mu.Unlock()
 	}()

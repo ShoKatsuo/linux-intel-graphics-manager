@@ -162,6 +162,13 @@ func (m *Application) scan() {
 	} else if exists(media + "/lib/dri/iHD_drv_video.so") {
 		p["Media local"] = catalog.MediaVersion + " · pendiente de validar"
 	}
+	if _, v := currentSourceMedia(); v != "" {
+		p["Media local"] = v + " · compilado (perfil Vídeo local)"
+	}
+	if _, mesaVersion, vk := currentSourceGraphics(); mesaVersion != "" {
+		p["Mesa local"] = mesaVersion + " / Vulkan " + vk + " · perfil local"
+	}
+	p["Integración gráfica global"] = globalGraphicsStatus()
 	protection := ""
 	if regexp.MustCompile(`(?m)^ID="?deepin"?$`).MatchString(read("/etc/os-release")) {
 		protection = "Deepin Solid: se conserva la protección del sistema."

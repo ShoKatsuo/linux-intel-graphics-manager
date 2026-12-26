@@ -87,3 +87,18 @@ func TestSessionClosesOnEOF(t *testing.T) {
 		t.Fatal("closed session remains active")
 	}
 }
+
+func TestSourceBuildDependencyAction(t *testing.T) {
+	if !sessionAction([]string{"media-build-dependencies"}) {
+		t.Fatal("missing fixed action")
+	}
+	if sessionAction([]string{"media-build-dependencies", "arbitrary-package"}) {
+		t.Fatal("unexpected argument accepted")
+	}
+}
+
+func TestGraphicsBuildAuthorization(t *testing.T) {
+	if !sessionAction([]string{"graphics-build-dependencies"}) || sessionAction([]string{"graphics-build-dependencies", "arbitrary-package"}) {
+		t.Fatal("graphics dependency allowlist")
+	}
+}

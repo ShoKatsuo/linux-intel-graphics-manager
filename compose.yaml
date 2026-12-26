@@ -1,0 +1,44 @@
+name: intel-graphics
+services:
+  builder:
+    build: &build
+      context: .
+      target: source
+      args:
+        GO_IMAGE: ${GO_IMAGE:-golang:1.27.5-bookworm}
+    platform: linux/amd64
+    init: true
+    network_mode: none
+    command: ["/src/scripts/pipeline.sh", "build"]
+    volumes: &outputs
+      - .:/project:ro
+      - ./dist:/output/dist
+      - ./reports:/output/reports
+    restart: "no"
+  sonar:
+    profiles: [sonar, release]
+    image: ${SONAR_IMAGE:-sonarsource/sonar-scanner-cli:12.5.0.4351_8.5.0}
+    network_mode: host
+    working_dir: /project
+    entrypoint: ["/bin/sh", "/project/scripts/sonar.sh"]
+    environment:
+      SONAR_HOST_URL: ${SONAR_HOST_URL:-}
+      SONAR_TOKEN: ${SONAR_TOKEN:-}
+      SONAR_USER_HOME: /tmp/.sonar
+    volumes:
+      - .:/project:ro
+    depends_on:
+      builder:
+        condition: service_completed_successfully
+    restart: "no"
+  release:
+    profiles: [release]
+    build: *build
+    platform: linux/amd64
+    network_mode: none
+    command: ["/src/scripts/pipeline.sh", "release"]
+    volumes: *outputs
+    depends_on:
+      sonar:
+        condition: service_completed_successfully
+    restart: "no"

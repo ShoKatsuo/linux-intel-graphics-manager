@@ -1,0 +1,310 @@
+#!/usr/bin/env bash
+# Explicitly authorized system graphics pilot. Never run upstream build tools as root.
+set -Eeuo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
+umask 022
+ROOT=/opt/intel-graphics-assistant/global
+STATE=/var/lib/intel-graphics-global
+CONF=/etc/ld.so.conf.d/00-intel-graphics-assistant-global.conf
+UNIT=intel-graphics-global-recovery.service
+SELF=/usr/lib/intel-graphics-assistant/global-graphics
+fail(){ printf 'Integración global: %s\n' "$*" >&2; exit 1; }
+version_ok(){ [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; }
+# Run only the two required EGL platforms for the active X11 session.
+# eglinfo without -p sums failures from every platform, including absent Wayland.
+# Keep individual exit codes and reject missing or software-only contexts.
+run_probe(){
+    local label=$1 rc
+    shift
+    stage=$label
+    printf '\nValidando: %s\n' "$label"
+    if probe "$@" > "$logs/$label" 2>&1; then
+        return 0
+    else
+        rc=$?
+        fail "$label: código $rc; consulta el registro de la etapa"
+    fi
+}
+check_egl_platform(){
+    local file=$1 heading=$2 line version=0
+    grep -Fxq "$heading platform:" "$file" || return 1
+    grep -Eq '^EGL API version: [0-9]+\.[0-9]+$' "$file" || return 1
+    grep -Eq '^OpenGL (core|compatibility) profile renderer: .*Intel' "$file" || return 1
+    if grep -Ei '^OpenGL .*renderer:.*(llvmpipe|softpipe|swrast)' "$file" >/dev/null; then return 1; fi
+    if grep -Ei 'eglInitialize failed|unable to load EGL functions' "$file" >/dev/null; then return 1; fi
+    while IFS= read -r line; do
+        case "$line" in
+            *"Mesa $mesa"|*"Mesa $mesa "*) version=1;;
+        esac
+    done < <(grep -E '^OpenGL (core|compatibility) profile version:' "$file")
+    (( version == 1 ))
+}
+check_egl(){
+    local phase=$1 platform heading
+    shift
+    for platform in x11 gbm; do
+        case $platform in x11) heading=X11;; gbm) heading=GBM;; esac
+        run_probe "egl-$phase-$platform" env "$@" timeout 45 eglinfo -B -p "$platform"
+        check_egl_platform "$logs/egl-$phase-$platform" "$heading" || fail "EGL $heading ($phase): no se confirmó Mesa $mesa con aceleración Intel"
+    done
+}
+# Pure shell regression tests; this path never touches system state.
+if [[ ${1:-} == self-test ]]; then
+    logs=$(mktemp -d); trap 'rm -rf -- "$logs"' EXIT
+    mesa=26.3.3
+    # Mock the command: the unfiltered form fails, as on a machine without Wayland.
+    probe(){
+        local -a args=("$@")
+        local platform=${args[${#args[@]}-1]} heading renderer version
+        case $platform in
+            x11) heading=X11;; gbm) heading=GBM;; *) return 1;;
+        esac
+        renderer='Mesa Intel(R) Arc(TM) B580 Graphics'
+        version=$mesa
+        case ${scenario:-ok} in
+            failure) [[ $platform != gbm ]] || return 1;;
+            timeout) return 124;;
+            software) renderer='llvmpipe';;
+            old) version=26.1.6;;
+            wrong) version=26.3.30;;
+            missing) heading=Surfaceless;;
+            incomplete) printf '%s platform:\nEGL API version: 1.5\n' "$heading"; return 0;;
+        esac
+        printf '%s platform:\nEGL API version: 1.5\nOpenGL core profile renderer: %s\nOpenGL core profile version: 4.6 (Core Profile) Mesa %s (git-test)\n' "$heading" "$renderer" "$version"
+    }
+    check_egl pre 'LD_LIBRARY_PATH=/fixture'
+    check_egl post
+    for scenario in failure timeout software old wrong missing incomplete; do
+        if (check_egl pre 'LD_LIBRARY_PATH=/fixture') > "$logs/test-$scenario" 2>&1; then
+            fail "autoprueba: aceptó $scenario"
+        fi
+        grep -Fq 'Integración global:' "$logs/test-$scenario" || fail "autoprueba: sin causa para $scenario"
+    done
+    grep -Fq 'código 124' "$logs/test-timeout" || fail 'autoprueba: timeout sin código'
+    printf '%s\n' 'Autoprueba EGL: X11/GBM, error, timeout, software, versión incorrecta y salida incompleta: OK.'
+    exit 0
+fi
+# Build worker uses a dedicated temporary unprivileged identity, never root.
+if [[ ${1:-} == build ]]; then
+    [[ $EUID != 0 && $# == 5 ]] || fail 'worker inválido'
+    prefix=$2 work=$3 mesa=$4 vk=$5
+    version_ok "$mesa" && version_ok "$vk" || fail 'versiones inválidas'
+    [[ $prefix == "$ROOT"/release-* && $work == "$ROOT"/work-* ]] || fail 'rutas inválidas'
+    export HOME="$work/home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+    mkdir -p "$HOME"
+    cd "$work"
+    for tool in git cmake meson ninja pkg-config cc c++ glxinfo eglinfo vulkaninfo readelf; do command -v "$tool" >/dev/null || fail "falta $tool; ejecuta primero la instalación local de gráficos"; done
+    for major in 23 22 21 20 19 18 17 16 15; do
+        llvm=/usr/lib/llvm-$major/bin
+        if [[ -x $llvm/llvm-config && -x $llvm/clang ]] && { [[ -e /usr/lib/x86_64-linux-gnu/libLLVMSPIRVLib.so.$major || -e /usr/lib/x86_64-linux-gnu/libLLVMSPIRVLib.so.$major.1 || -e /usr/lib/llvm-$major/lib/libLLVMSPIRVLib.so ]]; }; then export PATH="$llvm:$PATH" LLVM_CONFIG="$llvm/llvm-config"; break; fi
+    done
+    export PKG_CONFIG_PATH="$prefix/vulkan/lib/pkgconfig:$prefix/mesa/lib/pkgconfig"
+    if ! pkg-config --atleast-version=3 wayland-egl-backend; then
+        wayland=$(pkg-config --modversion wayland-client)
+        version_ok "$wayland" || fail 'Wayland sin versión verificable'
+        git clone --depth 1 --branch "$wayland" --single-branch https://gitlab.freedesktop.org/wayland/wayland.git wayland
+        grep -Eq '^\s*#define\s+WL_EGL_WINDOW_VERSION\s+[3-9][0-9]*\s*$' wayland/egl/wayland-egl-backend.h || fail 'ABI Wayland EGL no reconocida'
+        mkdir -p "$work/wayland-pc"
+        cat > "$work/wayland-pc/wayland-egl-backend.pc" <<EOF
+Name: wayland-egl-backend
+Description: Wayland EGL backend interface
+Version: $(sed -nE 's/^\s*#define\s+WL_EGL_WINDOW_VERSION\s+([0-9]+)\s*$/\1/p' wayland/egl/wayland-egl-backend.h)
+Cflags: -I$work/wayland/egl
+EOF
+        export PKG_CONFIG_PATH="$work/wayland-pc:$PKG_CONFIG_PATH"
+    fi
+    git clone --depth 1 --branch "v$vk" --single-branch https://github.com/KhronosGroup/Vulkan-Headers.git headers
+    git clone --depth 1 --branch "v$vk" --single-branch https://github.com/KhronosGroup/Vulkan-Loader.git loader
+    git clone --depth 1 --branch "mesa-$mesa" --single-branch https://gitlab.freedesktop.org/mesa/mesa.git mesa
+    jobs=$(nproc); (( jobs <= 4 )) || jobs=4
+    for p in headers loader; do
+        args=(); [[ $p != loader ]] || args=(-DUPDATE_DEPS=OFF "-DVULKAN_HEADERS_INSTALL_DIR=$prefix/vulkan")
+        cmake -S "$p" -B "$p-build" -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$prefix/vulkan" -DCMAKE_INSTALL_LIBDIR=lib "-DCMAKE_PREFIX_PATH=$prefix/vulkan" -DBUILD_TESTS=OFF "${args[@]}"
+        cmake --build "$p-build" --parallel "$jobs"
+        cmake --install "$p-build"
+    done
+    meson setup mesa-build mesa "--prefix=$prefix/mesa" --libdir=lib --buildtype=release --wrap-mode=nofallback -Dplatforms=x11,wayland -Dgallium-drivers=iris,crocus,llvmpipe,softpipe -Dvulkan-drivers=intel -Dglx=dri -Degl=enabled -Dgbm=enabled -Dglvnd=enabled -Dllvm=enabled -Dgallium-va=disabled -Dgallium-rusticl=false
+    meson compile -C mesa-build -j "$jobs"
+    meson install -C mesa-build --no-rebuild
+    for p in headers loader mesa; do printf '%s %s\n' "$p" "$(git -C "$p" rev-parse HEAD)"; done > "$prefix/sources"
+    exit 0
+fi
+[[ $EUID == 0 ]] || fail 'se necesita autorización administrativa'
+# Only trusted, root-owned installed script may administer this configuration.
+[[ $(readlink -f -- "$0") == "$SELF" ]] || fail 'ejecuta el asistente instalado'
+for d in /opt /var/lib /etc/ld.so.conf.d; do
+    [[ ! -L $d && $(stat -c %u "$d") == 0 ]] || fail "ruta insegura: $d"
+    mode=$(stat -c %a "$d"); (( (8#$mode & 022) == 0 )) || fail "ruta modificable por terceros: $d"
+done
+for d in /opt/intel-graphics-assistant "$ROOT" "$STATE"; do
+    [[ ! -L $d ]] || fail "ruta insegura: $d"
+    if [[ ! -e $d ]]; then install -d -m 0755 -o root -g root "$d"; fi
+    [[ -d $d && $(stat -c %u "$d") == 0 && $(stat -c %a "$d") == 755 ]] || fail "ruta insegura: $d"
+done
+exec 9>"$STATE/lock"; flock -x 9
+boot=$(cat /proc/sys/kernel/random/boot_id)
+restore(){
+    if [[ -e $CONF || -L $CONF ]]; then
+        [[ -f $CONF && ! -L $CONF ]] && grep -Fxq '# intel-graphics-assistant managed global pilot' "$CONF" || fail 'configuración externa: no se elimina'
+        rm -- "$CONF" || return 1
+    fi
+    /sbin/ldconfig || return 1
+    rm -f -- "$STATE/trial" "$STATE/testboot" "$STATE/confirmed" "$STATE/active" "$STATE/versions"
+    printf '%s\n' 'Controladores originales seleccionados para procesos nuevos. Reinicia o vuelve a iniciar sesión.'
+}
+# Remove only sealed releases created by this helper, after a confirmed boot.
+# Never remove a release that is mapped, mounted, or referenced by loader state.
+prune_global_releases(){
+    local active p previous= marker newer=0 modified mounts
+    active=$(cat "$STATE/active") || return 0
+    [[ $active == "$ROOT/"release-* && -d $active && ! -L $active && -f $CONF ]] || return 0
+    grep -Fxq "$active/mesa/lib" "$CONF" && grep -Fxq "$active/vulkan/lib" "$CONF" || return 0
+    mounts=$(findmnt -rn -o TARGET) || return 0
+    for p in "$ROOT"/release-*; do
+        [[ $p != "$active" && -d $p && ! -L $p && ${p##*/} =~ ^release-[0-9]+\.[0-9]+\.[0-9]+-[A-Za-z0-9]{8}$ ]] || continue
+        marker="$p/.graphics-managed-global"
+        [[ -f $marker && ! -L $marker && $(stat -c %u "$p") == 0 && $(cat "$marker") == "${p##*/}" ]] || continue
+        modified=$(stat -c %Y "$marker") || continue
+        if [[ -z $previous ]] || (( modified > newer )); then previous=$p; newer=$modified; fi
+    done
+    for p in "$ROOT"/release-*; do
+        [[ $p != "$active" && $p != "$previous" && -d $p && ! -L $p && ${p##*/} =~ ^release-[0-9]+\.[0-9]+\.[0-9]+-[A-Za-z0-9]{8}$ ]] || continue
+        marker="$p/.graphics-managed-global"
+        [[ -f $marker && ! -L $marker && $(stat -c %u "$p") == 0 && $(cat "$marker") == "${p##*/}" ]] || continue
+        if grep -Fq -- "$p" <<< "$mounts" || grep -Fq -- "$p" "$CONF"; then continue; fi
+        # Inspect every visible mapping, including other users. Fail closed on
+        # unreadable live processes rather than guessing whether it is in use.
+        local busy=0 proc mappings
+        for proc in /proc/[0-9]*; do
+            if ! mappings=$(cat "$proc/maps" 2>/dev/null); then [[ ! -d $proc ]] || { busy=1; break; }; fi
+            if [[ $mappings == *"$p/"* ]]; then busy=1; break; fi
+        done
+        (( busy == 0 )) || continue
+        rm -rf --one-file-system -- "$p" || return 1
+        printf 'Compilación global obsoleta retirada: %s\n' "${p##*/}"
+    done
+}
+case ${1:-} in
+    recover)
+        [[ $# == 1 ]] || fail 'argumentos inválidos'
+        if [[ -f $STATE/trial && ! -f $STATE/confirmed ]]; then
+            if [[ ! -f $STATE/versions || ! -f $CONF ]]; then restore; elif [[ $(cat "$STATE/trial") == "$boot" ]]; then :; elif [[ ! -f $STATE/testboot ]]; then printf '%s\n' "$boot" > "$STATE/testboot"; elif [[ $(cat "$STATE/testboot") != "$boot" ]]; then restore; fi
+        fi
+        exit 0;;
+    restore) [[ $# == 1 ]] || fail 'argumentos inválidos'; restore; exit 0;;
+    confirm)
+        [[ $# == 1 && -f $STATE/trial && -f $STATE/testboot && $(cat "$STATE/testboot") == "$boot" && -f $CONF ]] || fail 'confirma solo desde el primer arranque de prueba'
+        printf '%s\n' "$boot" > "$STATE/confirmed"; rm -f "$STATE/trial" "$STATE/testboot"
+        prune_global_releases || printf '%s\n' 'Limpieza global diferida; el controlador activo se conserva.' >&2
+        exit 0;;
+    activate) [[ $# == 5 ]] || fail 'argumentos inválidos';;
+    *) fail 'acción no reconocida';;
+esac
+mesa=$2 vk=$3 display=$4 auth=$5
+version_ok "$mesa" && version_ok "$vk" || fail 'versiones inválidas'
+[[ ${PKEXEC_UID:-} =~ ^[1-9][0-9]*$ ]] || fail 'se requiere usuario autorizado por Polkit'
+user=$(getent passwd "$PKEXEC_UID" | cut -d: -f1); [[ -n $user ]] || fail 'usuario desconocido'
+[[ $display =~ ^:[0-9]+(\.[0-9]+)?$ ]] || fail 'piloto requiere sesión X11 local'
+[[ ! -e $CONF && ! -L $CONF && ! -f $STATE/active ]] || fail 'restaura primero la integración global existente'
+# Only Intel GPUs supported by this build; do not replace drivers for AMD/NVIDIA.
+for dev in /sys/class/drm/card[0-9]*/device/vendor; do [[ -f $dev ]] || continue; [[ $(cat "$dev") == 0x8086 ]] || fail 'GPU no Intel: no se activa este conjunto global'; done
+for tool in glxinfo eglinfo vulkaninfo readelf; do command -v "$tool" >/dev/null || fail "falta $tool"; done
+# Require the existing system GLVND vendor manifest to use the dynamic linker.
+# An absolute path would bypass the overlay and must not be silently modified.
+grep -Eq '"library_path"[[:space:]]*:[[:space:]]*"libEGL_mesa\.so\.0"' /usr/share/glvnd/egl_vendor.d/50_mesa.json || fail 'manifiesto GLVND no utiliza SONAME; se conserva Mesa nativo'
+# Prevent a source build from downgrading the native stack.
+for spec in "libgl1-mesa-dri:amd64:$mesa" "libvulkan1:amd64:$vk"; do
+    pkg=${spec%:*}; want=${spec##*:}; old=$(dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null || true)
+    old=${old#*:}; old=${old%%-*}; [[ -z $old ]] || dpkg --compare-versions "$want" ge "$old" || fail "versión inferior a $pkg ($old)"
+done
+prefix=$(mktemp -d "$ROOT/release-$mesa-XXXXXXXX"); work=$(mktemp -d "$ROOT/work-XXXXXXXX")
+logs=$(mktemp -d "$STATE/probe-XXXXXXXX")
+keep=0; activated=0; build_user=; build_uid=; conf_tmp=; stage=preparación
+stop_builder(){
+    [[ -n $build_user ]] || return 0
+    if [[ -n $build_uid ]]; then
+        pkill -KILL -u "$build_uid" 2>/dev/null || true
+        for i in 1 2 3 4 5; do pgrep -u "$build_uid" >/dev/null || break; sleep 1; done
+        if pgrep -u "$build_uid" >/dev/null; then fail 'procesos de compilación pendientes'; fi
+    fi
+    userdel "$build_user"; build_user=; build_uid=
+}
+cleanup(){ rc=$?; trap - EXIT; if [[ -n $conf_tmp ]]; then rm -f -- "$conf_tmp"; fi; if (( activated && rc != 0 )); then if ! (restore); then keep=1; fi; fi; if [[ -n $build_user ]]; then (stop_builder) || true; fi; rm -rf -- "$work"; if (( !keep )); then rm -rf -- "$prefix"; fi; if (( rc != 0 )); then printf 'Integración global detenida en %s (código %s).\n' "$stage" "$rc" >&2; for f in "$logs"/*; do [[ -f $f ]] && { printf '\n=== %s ===\n' "${f##*/}"; cat -- "$f"; }; done; fi; rm -rf -- "$logs"; exit "$rc"; }
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+stage=compilación
+candidate_user=igm-build-$(basename "$work" | cut -c 6- | tr '[:upper:]' '[:lower:]')
+useradd --system --no-create-home --user-group --shell /usr/sbin/nologin "$candidate_user"
+build_user=$candidate_user; build_uid=$(id -u "$build_user")
+chown "$build_uid" "$prefix" "$work"; chmod 0700 "$prefix" "$work"
+# The admin explicitly authorizes installing binaries compiled from official sources.
+runuser -u "$build_user" -- env -i PATH="$PATH" LC_ALL=C.UTF-8 "$SELF" build "$prefix" "$work" "$mesa" "$vk"
+stop_builder
+stage=sellado
+# Reject special files and external symbolic links before sealing the bundle.
+while IFS= read -r -d '' f; do
+    if [[ -L $f ]]; then target=$(readlink -f -- "$f") || fail "enlace inválido: $f"; [[ $target == "$prefix/"* ]] || fail "enlace externo: $f";
+    elif [[ ! -f $f && ! -d $f ]]; then fail "archivo especial: $f"; fi
+done < <(find -P "$prefix" -print0)
+chown -hR root:root "$prefix"; chmod -R a+rX,go-w "$prefix"; chmod 0755 "$prefix"
+# No setuid/setgid files, and no library runtime dependency on a user's home/build tree.
+find "$prefix" -type f -perm /6000 -exec chmod a-s {} +
+for file in "$prefix/mesa/lib/libGLX_mesa.so.0" "$prefix/mesa/lib/libEGL_mesa.so.0" "$prefix/mesa/lib/libgbm.so.1" "$prefix/mesa/lib/dri/iris_dri.so" "$prefix/mesa/lib/libvulkan_intel.so" "$prefix/vulkan/lib/libvulkan.so.1"; do
+    [[ -f $file ]] || fail "falta $file"
+    readelf -h "$file" | grep -q 'ELF64' || fail "ABI inesperada: $file"
+    if readelf -d "$file" | grep -E 'RPATH|RUNPATH' | grep -E '/home/|/work-|/tmp/'; then fail "RPATH no persistente: $file"; fi
+done
+# Probe as the desktop user, not as root. Do not change mode, refresh or compositor.
+probe(){ runuser -u "$user" -- env -i PATH="$PATH" HOME="$(getent passwd "$user" | cut -d: -f6)" DISPLAY="$display" XAUTHORITY="${auth:-$(getent passwd "$user" | cut -d: -f6)/.Xauthority}" LC_ALL=C.UTF-8 "$@"; }
+libs="$prefix/mesa/lib:$prefix/vulkan/lib"
+run_probe glx-pre env LD_LIBRARY_PATH="$libs" timeout 45 glxinfo -B
+cat "$logs/glx-pre"
+grep -Fq "Mesa $mesa" "$logs/glx-pre" && grep -iq 'Intel' "$logs/glx-pre" && ! grep -iq 'llvmpipe' "$logs/glx-pre" || fail 'OpenGL de candidato no validado'
+check_egl pre "LD_LIBRARY_PATH=$libs"
+manifest="$prefix/mesa/share/vulkan/icd.d/intel_icd.x86_64.json"
+[[ -f $manifest ]] || fail 'falta manifiesto ANV'
+run_probe vk-pre env LD_LIBRARY_PATH="$libs" VK_DRIVER_FILES="$manifest" timeout 60 vulkaninfo --summary
+grep -Fq "$mesa" "$logs/vk-pre" && grep -iq 'Intel' "$logs/vk-pre" || fail 'ANV compilado no validado'
+# Test every Intel render device with its actual PCI selector.
+check_all_intel(){
+    local phase=$1 node dev pci id prime file
+    local -a override=()
+    [[ $phase != pre ]] || override=("LD_LIBRARY_PATH=$libs")
+    for node in /sys/class/drm/renderD*; do
+        [[ -e $node/device/vendor && $(cat "$node/device/vendor") == 0x8086 ]] || continue
+        dev=$(readlink -f "$node/device"); pci=${dev##*/}; id=$(cat "$node/device/device")
+        prime=pci-${pci//:/_}; prime=${prime//./_}
+        file="$logs/glx-$phase-$pci"
+        run_probe "glx-$phase-$pci" env "${override[@]}" "DRI_PRIME=$prime" timeout 45 glxinfo -B
+        grep -Fq "Mesa $mesa" "$file" && grep -Ei "Device:" "$file" | grep -Fi "($id)" >/dev/null && ! grep -iq llvmpipe "$file" || fail "GPU Intel $pci no validada ($phase)"
+    done
+}
+check_all_intel pre
+run_probe glx-software env LD_LIBRARY_PATH="$libs" LIBGL_ALWAYS_SOFTWARE=1 timeout 45 glxinfo -B
+grep -iq llvmpipe "$logs/glx-software" && grep -Fq "Mesa $mesa" "$logs/glx-software" || fail 'fallback de software no validado'
+# Recovery must be installed and enabled BEFORE changing loader selection.
+stage=activación
+systemctl enable "$UNIT"; systemctl is-enabled --quiet "$UNIT"
+rm -f "$STATE/versions" "$STATE/testboot" "$STATE/confirmed"
+printf '%s\n' "$boot" > "$STATE/trial"; printf '%s\n' "$prefix" > "$STATE/active"
+activated=1
+conf_tmp=$(mktemp /etc/ld.so.conf.d/.igm-global-XXXXXXXX)
+{ printf '%s\n' '# intel-graphics-assistant managed global pilot' "$prefix/mesa/lib" "$prefix/vulkan/lib"; } > "$conf_tmp"
+chmod 0644 "$conf_tmp"; mv -T "$conf_tmp" "$CONF"; /sbin/ldconfig
+# Test default native resolution with NO library path overrides.
+run_probe glx-post timeout 45 glxinfo -B; cat "$logs/glx-post"; grep -Fq "Mesa $mesa" "$logs/glx-post" && ! grep -iq 'llvmpipe' "$logs/glx-post" || fail 'OpenGL global no validado'
+check_egl post
+check_all_intel post
+run_probe vk-post env LD_DEBUG=libs timeout 60 vulkaninfo --summary
+grep -Fq "calling init: $prefix/vulkan/lib/libvulkan.so" "$logs/vk-post" || fail 'loader Vulkan global no seleccionado'
+grep -iq 'Intel' "$logs/vk-post" || fail 'Vulkan nativo dejó de detectar Intel'
+if grep -Fq "calling init: $prefix/mesa/lib/libvulkan_intel.so" "$logs/vk-post" && grep -Fq "$mesa" "$logs/vk-post" && ! grep -E "calling init: .*libvulkan_intel\.so" "$logs/vk-post" | grep -Fv "$prefix/mesa/lib/" | grep . >/dev/null; then
+    vkstate='ANV global verificado'
+else
+    if grep -Fq "calling init: $prefix/mesa/lib/libvulkan_intel.so" "$logs/vk-post"; then fail 'ANV activo pero versión no confirmada'; fi
+    vkstate='ANV nativo conservado: manifiesto de la distribución requiere integración adicional'
+fi
+printf '%s\n' "Mesa $mesa · Vulkan Loader $vk · $vkstate" > "$STATE/versions"
+printf '%s\n' "${prefix##*/}" > "$prefix/.graphics-managed-global"
+keep=1
+printf '%s\n' "Mesa $mesa y Vulkan Loader $vk activados para procesos nativos nuevos. $vkstate." 'Reinicia y confirma desde Graphics Software si el escritorio funciona. Si no confirmas, se revierte al segundo reinicio.'

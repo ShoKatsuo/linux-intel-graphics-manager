@@ -14,4 +14,12 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/intel-graphics-assistant/compute-admin</annotate>
   </action>
+  <action id="org.linuxgraphicsassistant.global-install">
+    <description>Activate or restore system graphics libraries</description>
+    <description xml:lang="es">Activar o restaurar bibliotecas gráficas del sistema</description>
+    <message>Authorize compilation and system-wide activation of graphics libraries from official sources.</message>
+    <message xml:lang="es">Autoriza la compilación y activación de bibliotecas gráficas desde fuentes oficiales en el sistema.</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/intel-graphics-assistant/global-graphics</annotate>
+  </action>
 </policyconfig>

@@ -1,0 +1,12 @@
+[Unit]
+Description=Intel Graphics Assistant trial recovery
+After=local-fs.target
+Before=display-manager.service graphical.target
+ConditionPathExists=/var/lib/intel-graphics-global/trial
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/intel-graphics-assistant/global-graphics recover
+
+[Install]
+WantedBy=graphical.target

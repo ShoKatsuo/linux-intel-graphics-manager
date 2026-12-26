@@ -16,7 +16,7 @@ import (
 const mesaArchive = "https://archive.mesa3d.org/"
 
 var projects = map[string]struct{ repo, prefix string }{
-	"vulkan": {"KhronosGroup/Vulkan-Loader", "v"}, "compute": {"intel/compute-runtime", ""}, "media": {"intel/media-driver", "intel-media-"}, "igc": {"intel/intel-graphics-compiler", "v"}, "levelzero": {"oneapi-src/level-zero", "v"}, "gmm": {"intel/gmmlib", "intel-gmmlib-"}, "libva": {"intel/libva", ""},
+	"vulkan": {"KhronosGroup/Vulkan-Loader", "v"}, "compute": {"intel/compute-runtime", ""}, "media": {"intel/media-driver", "intel-media-"}, "igc": {"intel/intel-graphics-compiler", "v"}, "levelzero": {"oneapi-src/level-zero", "v"}, "gmm": {"intel/gmmlib", "intel-gmmlib-"}, "libva": {"intel/libva", ""}, "libva-utils": {"intel/libva-utils", ""},
 }
 
 type Releases struct{ Client *http.Client }
@@ -68,6 +68,11 @@ func (r Releases) Latest(ctx context.Context, id string) (string, string, error)
 	source := "https://github.com/" + p.repo + "/releases"
 	data, err := r.get(ctx, "https://api.github.com/repos/"+p.repo+"/releases/latest")
 	if err != nil {
+		// Some Intel projects publish stable Git tags without GitHub Release objects.
+		if err.Error() == "HTTP 404" && (id == "gmm" || id == "libva" || id == "libva-utils" || id == "vulkan") {
+			v, tagErr := r.latestTag(ctx, p.repo, p.prefix)
+			return v, "https://github.com/" + p.repo + "/tags", tagErr
+		}
 		return "", source, err
 	}
 	v, err := parseRelease(data, p.prefix)
@@ -102,4 +107,40 @@ func parseMesa(data string) (string, error) {
 		return "", errors.New("no stable Mesa archive")
 	}
 	return best, nil
+}
+
+// Select numeric stable tags, not release candidates or arbitrary branch names.
+func (r Releases) latestTag(ctx context.Context, repo, prefix string) (string, error) {
+	best := ""
+	for page := 1; page <= 20; page++ {
+		data, err := r.get(ctx, fmt.Sprintf("https://api.github.com/repos/%s/tags?per_page=100&page=%d", repo, page))
+		if err != nil {
+			return "", err
+		}
+		var tags []struct {
+			Name string `json:"name"`
+		}
+		if err = json.Unmarshal(data, &tags); err != nil {
+			return "", err
+		}
+		for _, tag := range tags {
+			if !strings.HasPrefix(tag.Name, prefix) {
+				continue
+			}
+			v := strings.TrimPrefix(tag.Name, prefix)
+			if _, ok := domain.Compare(v, v); !ok {
+				continue
+			}
+			if cmp, ok := domain.Compare(v, best); best == "" || (ok && cmp > 0) {
+				best = v
+			}
+		}
+		if len(tags) < 100 {
+			if best == "" {
+				return "", errors.New("no stable Git tag")
+			}
+			return best, nil
+		}
+	}
+	return "", errors.New("stable tag listing exceeds page limit")
 }

@@ -19,12 +19,12 @@ func TestPhase(t *testing.T) {
 }
 
 func TestProtectedMountDoesNotBlockAPT(t *testing.T) {
-	for _, phase := range []string{"protected", "restored", "unsupported", "open-unverified", "writable", "ready", ""} {
+	for _, phase := range []string{"protected", "restored", "unsupported", "open-unverified", "writable", "ready", "close-unverified", ""} {
 		if BlocksInstall(phase) {
 			t.Fatal(phase)
 		}
 	}
-	for _, phase := range []string{"restart-open", "restart-close", "close-unverified", "unknown"} {
+	for _, phase := range []string{"restart-open", "restart-close", "unknown"} {
 		if !BlocksInstall(phase) {
 			t.Fatal(phase)
 		}

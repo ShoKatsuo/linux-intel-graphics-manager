@@ -8,7 +8,7 @@ var ErrRequired = errors.New("Deepin requiere mantenimiento antes de completar e
 // A protected /usr alone does not prevent the Deepin-adapted APT from working.
 func BlocksInstall(phase string) bool {
 	switch phase {
-	case "restart-open", "restart-close", "close-unverified", "unknown":
+	case "restart-open", "restart-close", "unknown":
 		return true
 	default:
 		return false

@@ -27,13 +27,13 @@ function buttons() {
     show('next', stage === 0 || stage === 1);
     const phase = report.Maintenance?.Phase || '';
     const restartMaintenance = ['restart-open','restart-close'].includes(phase);
-    show('reboot', restartMaintenance || (stage === 3 && Object.entries(report.Results || {}).some(([name, value]) => name !== 'Graphics Software' && (value.startsWith('Completado')))));
+    show('reboot', restartMaintenance || (stage === 3 && Object.entries(report.Results || {}).some(([name, value]) => name !== 'Graphics Software' && name !== 'Integración Linglong (oneAPI)' && (value.startsWith('Completado')))));
     show('restartHint', stage === 3 && !$('reboot').classList.contains('hidden'));
     show('reviewFinish', stage === 3 && !restartMaintenance && Boolean(report.Error || Object.values(report.Results || {}).some(v => /^(Conservado|Omitido|Detenido):/.test(v))));
     show('retryAuth', (stage === 0 || stage === 1) && !report.AdminAuthorized && !busy);
     text('next', stage === 0 ? 'Continuar' : 'Instalar');
     const needsDrivers = ['mesa','compute','media'].some(id=>$(id).checked);
-    const blocked = ['restart-open','restart-close','close-unverified','unknown'].includes(phase);
+    const blocked = ['restart-open','restart-close','unknown'].includes(phase);
     $('next').disabled = busy || !report.AdminAuthorized || !$('terms').checked || restartMaintenance || (stage === 1 && (!approved || (needsDrivers && blocked)));
     maintenanceControls(phase);
     for (const id of ['analyze', 'back', 'quit', 'reboot', 'tryHWE', 'keepMesa', 'skipBlocked', 'reviewFinish']) $(id).disabled = busy;
@@ -46,7 +46,6 @@ function buttons() {
     $('quit').classList.toggle('primary',stage===3);
     text('reboot',restartMaintenance?'Reiniciar ahora':'Reinicio recomendado');
     for (const id of controls) $(id).disabled = busy || (!report.Supported && id !== 'manager');
-    $('clean').disabled=true; $('clean').checked=false;
 }
 function maintenanceControls(phase) {
     const messages = {
@@ -54,13 +53,13 @@ function maintenanceControls(phase) {
         unsupported:'',
         'restart-open':'Reinicia el equipo y vuelve a abrir el instalador para continuar con los componentes pendientes.',
         'open-unverified':'No se confirmó el mantenimiento anterior. Se utilizará primero la instalación normal del sistema.',
-        ready:'Todo listo para continuar. La protección de Deepin se restaurará al finalizar.',
+        ready:'Deepin está en mantenimiento. La protección no se restaurará automáticamente: podría revertir cambios.',
         'restart-close':'Reinicia para restaurar la protección. Abre el instalador después para verificar las versiones.',
-        'close-unverified':'No se confirmó la restauración de la protección. Vuelve a abrir el instalador para reintentar.',
+        'close-unverified':'No se confirmó la restauración de la protección. Revisa el estado de Solid antes de restaurarla.',
         restored:report.Maintenance?.Changed?'Protección activa. Se detectaron cambios en las versiones después del reinicio; revisa los controladores.':'Protección activa. Las versiones registradas se conservan después del reinicio.',
         unknown:'No se pudo comprobar el estado de protección. No se modificarán los controladores.'
     };
-    show('maintenanceNotice', Boolean(messages[phase]) && (stage===0 || stage===3 || (stage===1 && ['unknown','close-unverified'].includes(phase))));
+    show('maintenanceNotice', Boolean(messages[phase]) && (stage===0 || stage===3 || (stage===1 && ['unknown','close-unverified','ready','open-unverified'].includes(phase))));
     text('maintenanceText',messages[phase]||'');
 }
 function resetPlan() {
@@ -106,9 +105,10 @@ function installedVersion(name, report) {
     const p=report.Packages||{};
     switch(name){
         case 'Firmware y microcódigo Intel':return ['intel-microcode','firmware-intel-graphics','linux-firmware'].filter(k=>p[k]).map(k=>p[k]).join(' / ');
-        case 'Graphics Driver (Mesa / Vulkan)':return [p.Mesa,p['Vulkan Loader']].filter(Boolean).join(' / ');
+        case 'Graphics Driver (Mesa / Vulkan)':return [p.Mesa,p['Vulkan Loader'],p['Mesa local']].filter(Boolean).join(' / ');
         case 'Intel Compute Runtime':return p['Compute sistema']||'';
-        case 'Intel Media Driver':return p['Media sistema']||'';
+        case 'Integración Linglong (oneAPI)':return 'oneAPI · Linglong';
+        case 'Intel Media Driver':return [p['Media sistema'],p['Media local'] !== 'No detectado' ? p['Media local'] : ''].filter(Boolean).join(' / ');
         case 'Graphics Software':return report.PackageVersion||'';
         default:return '';
     }
@@ -116,7 +116,7 @@ function installedVersion(name, report) {
 function results(id, value) {
     const container = $(id);
     container.replaceChildren();
-    const order=['Firmware y microcódigo Intel','Graphics Driver (Mesa / Vulkan)','Intel Compute Runtime','Intel Media Driver','Graphics Software'];
+    const order=['Firmware y microcódigo Intel','Graphics Driver (Mesa / Vulkan)','Intel Compute Runtime','Integración Linglong (oneAPI)','Intel Media Driver','Graphics Software'];
     const entries=Object.entries(value.Results||{}).sort(([a],[b])=>(order.includes(a)?order.indexOf(a):order.length)-(order.includes(b)?order.indexOf(b):order.length));
     for (const [name, status] of entries) {
         const [kind, title, message, icon] = resultState(status);
@@ -140,7 +140,7 @@ function finishSummary(r) {
 }
 function presentPlan(r) {
     approved = r.AdminAuthorized && !r.Error && !r.SystemChangesRequired;
-    const blocked = ['restart-open','restart-close','close-unverified','unknown'].includes(r.Maintenance?.Phase) && ['mesa','compute','media'].some(id=>$(id).checked);
+    const blocked = ['restart-open','restart-close','unknown'].includes(r.Maintenance?.Phase) && ['mesa','compute','media'].some(id=>$(id).checked);
     if (blocked) approved=false;
     const message = (blocked ? 'Hay una operación de mantenimiento pendiente.' : '') || (r.Error ? (!r.AdminAuthorized ? 'Solicita autorización para continuar.' : 'La selección requiere revisión. Consulta los detalles técnicos o cambia los componentes seleccionados.') : '') || (r.SystemChangesRequired ? 'Algunos componentes requieren permisos administrativos. Esta versión todavía no puede instalarlos. Puedes omitirlos y continuar.' : 'Todo listo. Puedes instalar los componentes seleccionados.');
     text('notice', message);
@@ -176,7 +176,7 @@ function update(r) {
     text('oldmesa', p.Mesa || 'No detectado');
     text('candidate', r.GraphicsTarget || p['Mesa candidato APT'] || 'Por comprobar');
     text('oldcompute', p['Compute sistema'] || 'No instalado en el sistema');
-    text('oldmedia', p['Media sistema'] || 'No instalado');
+    text('oldmedia', [p['Media sistema'],p['Media local'] !== 'No detectado' ? p['Media local'] : ''].filter(Boolean).join(' / ') || 'No instalado');
     text('oldmanager', r.Installed ? (r.PackageVersion || 'Instalado') : 'No instalado');
     for (const [id,target] of [['compute','computeTarget'],['media','mediaTarget']]) {
         const row=driverUpdateRows(r).find(item=>item.ID===id);

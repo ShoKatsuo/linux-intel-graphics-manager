@@ -28,6 +28,16 @@ func (m *Application) launch(r Request) error {
 		profile = "system"
 	} // Preserve legacy saved profiles without injecting runtime paths.
 	env := baseEnv()
+	if profile == "graphics" {
+		if dir, _, _ := currentSourceGraphics(); dir != "" {
+			env = graphicsSourceEnv(dir)
+		}
+	}
+	if profile == "media" {
+		if dir, _ := currentSourceMedia(); dir != "" {
+			env = mediaSourceEnv(dir)
+		}
+	}
 	if r.GPU != "auto" && r.GPU != "" {
 		if profile == "media" {
 			return errors.New("La aplicación selecciona su dispositivo de cómputo/vídeo; usa Automática")

@@ -48,3 +48,15 @@ func TestComputeBundleUsesMatchingCompiler(t *testing.T) {
 		t.Fatal("foreign URL accepted")
 	}
 }
+
+func TestRayTracingTag(t *testing.T) {
+	for _, tag := range []string{"v1.3.0", "1.2.4", "v1.2.2", "v1.3.0-rc1", "../../invalid"} {
+		rel := binaryRelease{Tag: tag}
+		r := Releases{Client: &http.Client{Transport: releaseTransport{"/repos/intel/level-zero-raytracing-support/releases/latest": rel}}}
+		got, err := r.RayTracingTag(context.Background())
+		valid := tag == "v1.3.0" || tag == "1.2.4"
+		if valid && (got != tag || err != nil) || !valid && err == nil {
+			t.Fatal(tag, got, err)
+		}
+	}
+}

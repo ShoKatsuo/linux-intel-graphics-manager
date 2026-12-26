@@ -38,6 +38,8 @@ install -D -m 0644 packaging/systemd/intel-graphics-telemetry.service "$ROOT/usr
 for unit in intel-graphics-integration.service intel-graphics-integration.timer; do
     install -D -m 0644 "packaging/systemd/$unit" "$ROOT/usr/lib/systemd/system/$unit"
 done
+install -D -m 0755 packaging/global/global-graphics "$ROOT/usr/lib/intel-graphics-assistant/global-graphics"
+install -D -m 0644 packaging/systemd/intel-graphics-global-recovery.service "$ROOT/usr/lib/systemd/system/intel-graphics-global-recovery.service"
 install -D -m 0755 "$WORK/compute-probe" "$ROOT/usr/lib/intel-graphics-assistant/compute-probe"
 install -D -m 0755 "$WORK/graphics-window" "$ROOT/usr/lib/intel-graphics-assistant/graphics-window"
 install -m 0644 packaging/deb/assistant.desktop "$ROOT/usr/share/applications/intel-graphics-assistant-community.desktop"
@@ -77,6 +79,11 @@ test -f "$WORK/verify/usr/lib/systemd/system/intel-graphics-telemetry.service"
 test -f "$WORK/verify/usr/lib/systemd/system/intel-graphics-integration.service"
 test -f "$WORK/verify/usr/lib/systemd/system/intel-graphics-integration.timer"
 grep -Fx 'Exec=/usr/bin/intel-graphics-manager' "$WORK/verify/usr/share/applications/intel-graphics-manager-community.desktop"
-install -m 0644 "$WORK/$DEB" "$OUT/$DEB"
-(cd "$OUT" && sha256sum "$DEB" > SHA256SUMS)
+exec 9>"$OUT/.publish.lock"
+flock -x 9
+pending=$(mktemp "$OUT/.publish-XXXXXXXX")
+if ! install -m 0644 "$WORK/$DEB" "$pending" || ! mv -f -- "$pending" "$OUT/$DEB"; then
+    rm -f -- "$pending"; exit 1
+fi
+./scripts/retain-dist.sh "$OUT" "$DEB"
 go version > "$OUT/BUILD-TOOLCHAIN.txt"

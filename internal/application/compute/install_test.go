@@ -46,3 +46,17 @@ func TestInstall(t *testing.T) {
 		}
 	}
 }
+
+type emptyPlanPort struct{ fakePort }
+
+func (f *emptyPlanPort) Prepare(context.Context) (Prepared, error) {
+	f.calls = append(f.calls, "plan")
+	return Prepared{}, nil
+}
+func TestEmptyReinstallPlanChecksRuntimeWithoutReportingSuccess(t *testing.T) {
+	f := &emptyPlanPort{}
+	err := Install(context.Background(), f, func(compute.Plan) bool { t.Fatal("empty plan approved"); return true })
+	if !errors.Is(err, ErrNoReinstall) || !reflect.DeepEqual(f.calls, []string{"ready", "plan", "verify", "cleanup"}) {
+		t.Fatal(err, f.calls)
+	}
+}

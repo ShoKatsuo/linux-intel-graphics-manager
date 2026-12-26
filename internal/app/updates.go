@@ -30,6 +30,10 @@ func updateComponents(db map[string]string) []domain.Component {
 		row := &rows[i]
 		row.Installed = db[row.Package]
 		switch row.ID {
+		case "mesa":
+			_, row.Local, _ = currentSourceGraphics()
+		case "vulkan":
+			_, _, row.Local = currentSourceGraphics()
 		case "compute":
 			if row.Installed == "" && exists(compute+"/usr") {
 				row.Local = catalog.ComputeVersion
@@ -39,6 +43,10 @@ func updateComponents(db map[string]string) []domain.Component {
 				row.Local = "1.36.0"
 			}
 		case "media":
+			if _, v := currentSourceMedia(); v != "" {
+				row.Local = v
+				break
+			}
 			if row.Installed == "" && exists(media+"/lib/dri/iHD_drv_video.so") {
 				row.Local = catalog.MediaVersion
 			}
@@ -65,5 +73,5 @@ func (m *Application) checkUpdates() {
 		}
 	}
 	m.mu.Unlock()
-	m.status("Consulta finalizada. El conjunto oficial de cómputo puede analizarse para instalar; los demás componentes requieren paquetes compatibles.")
+	m.status("Consulta finalizada. El conjunto oficial de cómputo puede analizarse para instalar; Mesa, Vulkan y Media Driver disponen de compilación desde fuentes.")
 }

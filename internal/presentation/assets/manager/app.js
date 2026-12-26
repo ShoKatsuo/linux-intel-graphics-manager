@@ -88,6 +88,7 @@ function renderHardware(r) {
 }
 function update(r) {
     report = r; busy = r.Busy;
+    text('globalGraphicsStatus', (r.Packages || {})['Integración gráfica global'] || 'Sin activación global');
     text('integrationStatus',r.IntegrationStatus||'Sin informe de vigilancia.');
     if (operationAction && r.LastAction === operationAction) {
         text('status', r.Error ? friendlyError(r.Error) : r.Status);

@@ -12,6 +12,9 @@ func (m *Application) graphics() error {
 	if !ok {
 		return errors.New("No se encontró Arc B580")
 	}
+	if dir, version, vk := currentSourceGraphics(); dir != "" {
+		return m.verifySourceGraphics(dir, version, vk)
+	}
 	if has("glxinfo") {
 		if e := m.run("", baseEnv(), "timeout", "30", "glxinfo", "-B"); e != nil {
 			return e
@@ -60,6 +63,9 @@ func (m *Application) video() error {
 		return errors.New("FFmpeg no está instalado")
 	}
 	env := append(baseEnv(), "LIBVA_DRIVER_NAME=iHD")
+	if dir, _ := currentSourceMedia(); dir != "" {
+		env = mediaSourceEnv(dir)
+	}
 	t, e := os.MkdirTemp(state, "video-")
 	if e != nil {
 		return e

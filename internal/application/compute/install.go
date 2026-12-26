@@ -3,6 +3,7 @@ package compute
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"graphicsmanager.local/community/internal/domain/compute"
 )
@@ -29,7 +30,10 @@ func Install(ctx context.Context, p Port, approve func(compute.Plan) bool) error
 	}
 	defer p.Cleanup(prepared)
 	if len(prepared.Plan.Changes) == 0 {
-		return fmt.Errorf("no package changes can repair the native compute stack")
+		if err = p.Verify(ctx); err != nil {
+			return fmt.Errorf("no reinstall transaction is available and native verification failed: %w", err)
+		}
+		return ErrNoReinstall
 	}
 	if !approve(prepared.Plan) {
 		return ErrCancelled
@@ -39,3 +43,5 @@ func Install(ctx context.Context, p Port, approve func(compute.Plan) bool) error
 	}
 	return p.Verify(ctx)
 }
+
+var ErrNoReinstall = errors.New("native runtime verified, but neither APT nor official archives provided a reinstall transaction")

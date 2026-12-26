@@ -238,6 +238,7 @@ func plan(ctx context.Context, source, dir string, assets ...catalog.Artifact) (
 type Adapter struct {
 	Log             func(string)
 	ExpectedDevice  string
+	ForceReinstall  bool
 	AuthorizedApply func(...string) error
 }
 
@@ -273,6 +274,9 @@ func bundleNeeded(installed map[string]string, assets []catalog.Artifact) bool {
 	return false
 }
 func (a Adapter) Ready(ctx context.Context) bool {
+	if a.ForceReinstall {
+		return false
+	}
 	assets, _, err := upstream.New().ComputeBundle(ctx)
 	if err != nil || bundleNeeded(db(ctx), assets) {
 		return false
@@ -319,8 +323,13 @@ func (a Adapter) Prepare(ctx context.Context) (usecase.Prepared, error) {
 	if !bundleNeeded(installed, assets) {
 		if _, ok := repoTargets(ctx, installed); ok {
 			p, e := plan(ctx, native, "")
-			if e == nil {
+			if e == nil && len(p.Changes) > 0 {
 				return usecase.Prepared{Plan: p}, nil
+			}
+			if e != nil {
+				a.log("Native compute plan: " + e.Error())
+			} else {
+				a.log("Native compute plan is empty; trying verified official release archives.")
 			}
 		}
 	}
@@ -578,6 +587,79 @@ func Admin(args []string) error {
 		out, e := run(ctx, "/usr/bin/systemctl", "reboot")
 		fmt.Print(out)
 		return e
+	}
+	if len(args) == 1 && (args[0] == "media-build-dependencies" || args[0] == "graphics-build-dependencies") {
+		graphics := args[0] == "graphics-build-dependencies"
+		if !rootSupported() {
+			return errors.New("unsupported system")
+		}
+		unlock, e := recoveryLock()
+		if e != nil {
+			return e
+		}
+		defer unlock()
+		if out, e := run(ctx, "/usr/bin/dpkg", "--audit"); e != nil || strings.TrimSpace(out) != "" {
+			return errors.New("DPKG requires repair")
+		}
+		args := []string{"--no-remove", "--no-install-recommends", "--assume-yes", "-o", "APT::Get::AllowUnauthenticated=false", "install", "build-essential", "git", "ca-certificates", "cmake", "meson", "ninja-build", "pkg-config", "libdrm-dev", "libx11-dev", "libxext-dev", "libxfixes-dev", "libwayland-dev", "libxcb1-dev", "libxcb-dri3-dev", "libxcb-dri2-0-dev", "libxcb-present-dev", "libxcb-xfixes0-dev", "libgl-dev", "libegl-dev"}
+		if graphics {
+			args = append(args, "python3-mako", "python3-yaml", "python3-packaging", "python3-ply", "bison", "flex", "libexpat1-dev", "libzstd-dev", "zlib1g-dev", "libelf-dev", "libx11-xcb-dev", "libxshmfence-dev", "libxxf86vm-dev", "libxcb-glx0-dev", "libxcb-randr0-dev", "libxcb-shm0-dev", "libxcb-sync-dev", "libxcb-keysyms1-dev", "libxcb-xkb-dev", "libxrandr-dev", "libxrender-dev", "libxkbcommon-dev", "wayland-protocols", "libglvnd-dev", "spirv-tools", "spirv-headers", "mesa-utils", "vulkan-tools", "glslang-tools")
+			// Wayland's EGL backend headers are packaged separately on Debian derivatives.
+			if candidate(ctx, "libwayland-egl-backend-dev") != "" {
+				args = append(args, "libwayland-egl-backend-dev")
+			}
+			// Debian-derived distributions often ship versioned LLVM/SPIR-V packages only.
+			// Pick a coherent available toolchain; never mix LLVM major versions.
+			found := false
+			for major := 23; major >= 15; major-- {
+				v := strconv.Itoa(major)
+				tools := []string{"llvm-" + v + "-dev", "clang-" + v, "libclang-" + v + "-dev", "libclang-cpp" + v + "-dev", "libllvmspirvlib-" + v + "-dev"}
+				// Some derivatives use libclang-cpp-<major>-dev instead.
+				if candidate(ctx, tools[3]) == "" {
+					tools[3] = "libclang-cpp-" + v + "-dev"
+				}
+				available := true
+				for _, pkg := range tools {
+					if candidate(ctx, pkg) == "" {
+						available = false
+						break
+					}
+				}
+				if available {
+					args = append(args, tools...)
+					for _, clc := range []string{"libclc-" + v + "-dev", "libclc-dev"} {
+						if candidate(ctx, clc) != "" {
+							args = append(args, clc)
+							break
+						}
+					}
+					found = true
+					break
+				}
+			}
+			if !found {
+				return errors.New("no matching LLVM/Clang/SPIR-V development toolchain in configured repositories")
+			}
+
+		}
+		before := db(ctx)
+		// The only privileged operation in the source workflow is installing these fixed, authenticated APT dependencies.
+		c := exec.Command("/usr/bin/apt-get", args...)
+		c.Env = systemEnv()
+		c.Dir = "/"
+		var evidence readOnlyEvidence
+		c.Stdout = io.MultiWriter(os.Stdout, &evidence)
+		c.Stderr = io.MultiWriter(os.Stderr, &evidence)
+		if e := c.Run(); e != nil {
+			var fs syscall.Statfs_t
+			if evidence.found && syscall.Statfs("/usr", &fs) == nil && fs.Flags&1 != 0 && len(before) > 0 && maps.Equal(before, db(ctx)) {
+				if out, auditErr := run(ctx, "/usr/bin/dpkg", "--audit"); auditErr == nil && strings.TrimSpace(out) == "" {
+					return maintdomain.ErrRequired
+				}
+			}
+			return fmt.Errorf("source build dependencies: %w", e)
+		}
+		return nil
 	}
 	if len(args) == 1 && args[0] == "refresh-indices" {
 		if !rootSupported() {

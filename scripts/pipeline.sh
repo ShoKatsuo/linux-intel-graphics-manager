@@ -55,9 +55,20 @@ case "${1:-build}" in
         } > "$WORK/reports/source.sha256"
         (cd "$PROJECT" && sha256sum -c "$WORK/reports/source.sha256" >/dev/null)
         (cd "$WORK/dist" && sha256sum -c SHA256SUMS)
-        for artifact in "$WORK/dist/"*.deb "$WORK/dist/BUILD-TOOLCHAIN.txt" "$WORK/dist/SHA256SUMS"; do
-            copy_output "$artifact" "$DIST/"
+        # Serialize publishing; retain the latest successful build and one prior version.
+        exec 9>"$DIST/.publish.lock"
+        flock -x 9
+        for artifact in "$WORK/dist/"*.deb "$WORK/dist/BUILD-TOOLCHAIN.txt"; do
+            target="$DIST/${artifact##*/}"
+            pending=$(mktemp "$DIST/.publish-XXXXXXXX")
+            if ! copy_output "$artifact" "$pending" || ! mv -f -- "$pending" "$target"; then
+                rm -f -- "$pending"; exit 1
+            fi
         done
+        for artifact in "$WORK/dist/"*.deb; do
+            ./scripts/retain-dist.sh "$DIST" "${artifact##*/}"
+        done
+        chown "$OWNER:$GROUP" "$DIST/SHA256SUMS"
         printf '\nPaquete y reportes generados correctamente.\n'
         ;;
     release)

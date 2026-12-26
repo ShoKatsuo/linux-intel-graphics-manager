@@ -194,3 +194,10 @@ func TestInstallerNoManualMaintenanceControls(t *testing.T) {
 		}
 	}
 }
+
+func TestCleanModeEnabled(t *testing.T) {
+	p := Page("installer", "test")
+	if strings.Contains(p, "$('clean').disabled=true") || !strings.Contains(p, `id="clean"`) {
+		t.Fatal("clean mode not available")
+	}
+}
