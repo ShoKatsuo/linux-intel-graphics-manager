@@ -102,3 +102,26 @@ func TestGraphicsBuildAuthorization(t *testing.T) {
 		t.Fatal("graphics dependency allowlist")
 	}
 }
+
+func TestGlobalActivationSessionAllowlist(t *testing.T) {
+	for _, args := range [][]string{
+		{"global-activate", "26.3.3", "1.4.372", ":0", "/home/user/.Xauthority"},
+		{"global-activate", "26.3.3", "1.4.372", ":1.0", ""},
+	} {
+		if !sessionAction(args) {
+			t.Fatal(args)
+		}
+	}
+	for _, args := range [][]string{
+		{"global-activate", "master", "1.4.372", ":0", ""},
+		{"global-activate", "26.3.3", "1.4.372", "remote:0", ""},
+		{"global-activate", "26.3.3", "1.4.372", ":0", "relative"},
+		{"global-activate", "26.3.3", "1.4.372", ":0", "/path\narg"},
+		{"global-activate", "26.3.3", "1.4.372", ":0", "", "extra"},
+		{"global-restore"}, {"/bin/sh", "-c", "a", "b", "c"},
+	} {
+		if sessionAction(args) {
+			t.Fatal(args)
+		}
+	}
+}

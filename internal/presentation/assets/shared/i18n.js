@@ -1,5 +1,17 @@
 'use strict';
 const translations = new Map([
+    ["Estado y actualizaciones", "Status and updates"],
+    ["Comprueba tu equipo o actualiza los controladores. El instalador se encarga de la integración compatible.", "Check your system or update drivers. The installer handles supported integration."],
+    ["Arranque de prueba", "Trial boot"],
+    ["Revisar arranque de prueba", "Review trial boot"],
+    ["Si el escritorio y tus aplicaciones funcionan, confirma este arranque.", "If your desktop and applications work, confirm this boot."],
+    ["Reinicia una vez para probar el nuevo controlador. El anterior se conserva para recuperación.", "Restart once to test the new driver. The previous driver is retained for recovery."],
+    ["Confirma que el escritorio funciona para conservar el nuevo controlador.", "Confirm that the desktop works to keep the new driver."],
+    ["Reinicia una vez para probar el nuevo controlador.", "Restart once to test the new driver."],
+    ["Opciones avanzadas", "Advanced options"],
+    ["Diagnóstico, recuperación y ajustes opcionales.", "Diagnostics, recovery and optional settings."],
+    ["Consulta local de VRAM; no se envían datos.", "Local VRAM measurement; no data is sent."],
+    ["Recuperación y activación manual para casos excepcionales.", "Recovery and manual activation for exceptional cases."],
     ["Agregar perfil +", "Add profile +"],
     ["Buscar juegos/aplicaciones", "Search games/applications"],
     ["Encontrar un perfil", "Find a profile"],

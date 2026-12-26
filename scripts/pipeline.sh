@@ -55,7 +55,7 @@ case "${1:-build}" in
         } > "$WORK/reports/source.sha256"
         (cd "$PROJECT" && sha256sum -c "$WORK/reports/source.sha256" >/dev/null)
         (cd "$WORK/dist" && sha256sum -c SHA256SUMS)
-        # Serialize publishing; retain the latest successful build and one prior version.
+        # Serialize publishing; preserve every previously published package.
         exec 9>"$DIST/.publish.lock"
         flock -x 9
         for artifact in "$WORK/dist/"*.deb "$WORK/dist/BUILD-TOOLCHAIN.txt"; do

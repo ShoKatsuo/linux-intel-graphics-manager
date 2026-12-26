@@ -1,7 +1,28 @@
+# Build artifacts
 /dist/
 /reports/
+/build/
+/tmp/
 /.scannerwork/
-/.env
-**/.env
+
+# Packages
 *.deb
+
+# Logs
 *.log
+
+# Temporary development scripts
+/actualizar_*_alpha*.sh
+/corregir_*_alpha*.sh
+/integrar_*_alpha*.sh
+/simplificar_*_alpha*.sh
+/diagnostico_*.txt
+
+# Local configuration
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/

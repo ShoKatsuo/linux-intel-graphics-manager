@@ -41,6 +41,9 @@ func (m *Application) globalGraphics(action string) error {
 	args := []string{globalHelper}
 	switch action {
 	case "global-graphics":
+		if !currentAssistance(supported()).Global {
+			return errors.New("Integración global no compatible con este equipo o sesión.")
+		}
 		_, mesa, vk := currentSourceGraphics()
 		if mesa == "" || vk == "" {
 			return errors.New("Primero instala el perfil local Mesa/Vulkan validado desde el instalador.")

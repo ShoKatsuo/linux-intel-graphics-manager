@@ -38,6 +38,7 @@ func (m *Application) serve(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		report := m.r
 		report.GPUs = append([]GPU(nil), m.r.GPUs...)
+		report.Assistance = currentAssistance(report.Supported)
 		if product == "manager" {
 			if !testMode {
 				report.IntegrationStatus = integrationStatus()

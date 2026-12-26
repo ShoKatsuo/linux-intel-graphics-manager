@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-alpha.29
+
+- Preserve all published DEB packages; retain only managed temporary builds, profiles and logs.
+- Simplify Assistance with capability-aware advanced controls and a contextual trial-boot confirmation.
+- Integrate initial native Mesa/Vulkan activation into the supported installer flow using its existing authorized session. Preserve existing global releases until transactional upgrades are implemented.
+
 ## 0.5.0-alpha.28
 
 - Retain only current and previous verified package artifacts after successful builds.

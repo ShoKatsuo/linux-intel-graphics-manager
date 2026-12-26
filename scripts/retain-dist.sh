@@ -12,25 +12,12 @@ valid(){
     [ "$(dpkg-deb -f "$1" Architecture 2>/dev/null)" = amd64 ] &&
     [ "$(dpkg-deb -f "$1" Version 2>/dev/null)" = "$v" ]
 }
-valid "$current" || { echo 'Paquete nuevo inválido; no se limpia dist.' >&2; exit 1; }
-previous= previous_version=
-for f in intel-graphics-assistant_*_amd64.deb; do
-    [ "$f" != "$current" ] && valid "$f" || continue
-    v=${f#intel-graphics-assistant_}; v=${v%_amd64.deb}
-    if dpkg --compare-versions "$v" gt "$version"; then
-        echo 'Compilación anterior a un paquete existente: se conserva dist sin podar.' >&2
-        exit 0
-    fi
-    if [ -z "$previous" ] || dpkg --compare-versions "$v" gt "$previous_version"; then
-        previous=$f; previous_version=$v
-    fi
-done
-# Prepare the manifest for both retained packages before deleting anything.
+valid "$current" || { echo 'Paquete nuevo inválido; dist se conserva.' >&2; exit 1; }
+# The published packages are user-owned deliverables, not build cache.
+# Recompute checksums for every verified project package, without removing anything.
 tmp=$(mktemp .SHA256SUMS.XXXXXXXX); trap 'rm -f -- "$tmp"' EXIT
-if [ -n "$previous" ]; then sha256sum "$current" "$previous" > "$tmp"; else sha256sum "$current" > "$tmp"; fi
 for f in intel-graphics-assistant_*_amd64.deb; do
-    [ "$f" != "$current" ] && [ "$f" != "$previous" ] && valid "$f" || continue
-    rm -- "$f"
-    printf 'Paquete obsoleto retirado: %s\n' "$f"
+    valid "$f" || continue
+    sha256sum "$f" >> "$tmp"
 done
 chmod 0644 "$tmp"; mv -f -- "$tmp" SHA256SUMS

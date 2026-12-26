@@ -40,6 +40,8 @@ func sessionAction(args []string) bool {
 		return (args[0] == "maintenance" && (args[1] == "open" || args[1] == "close")) || (args[0] == "integration" && args[1] == "enable")
 	case 4:
 		return args[0] == "apply"
+	case 5:
+		return globalActivationRequest(args)
 	default:
 		return false
 	}

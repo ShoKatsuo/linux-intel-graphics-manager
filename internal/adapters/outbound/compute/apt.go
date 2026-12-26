@@ -518,10 +518,41 @@ func rootSupported() bool {
 	return false
 }
 
+// globalActivationRequest allows only version numbers, a local display and a
+// bounded authority path. The installed helper validates the system again.
+func globalActivationRequest(args []string) bool {
+	if len(args) != 5 || args[0] != "global-activate" {
+		return false
+	}
+	version := regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$`)
+	display := regexp.MustCompile(`^:[0-9]+(\.[0-9]+)?$`)
+	return version.MatchString(args[1]) && version.MatchString(args[2]) && display.MatchString(args[3]) && len(args[4]) <= 4096 && !strings.ContainsAny(args[4], "\x00\r\n") && (args[4] == "" || filepath.IsAbs(args[4]))
+}
+
 // Admin is the only privileged entrypoint; it never accepts arbitrary commands or repositories.
 func Admin(args []string) error {
 	if os.Geteuid() != 0 {
 		return errors.New("administrator authorization required")
+	}
+	if globalActivationRequest(args) {
+		if !rootSupported() {
+			return errors.New("unsupported system")
+		}
+		uid, err := strconv.ParseUint(os.Getenv("PKEXEC_UID"), 10, 32)
+		if err != nil || uid == 0 {
+			return errors.New("administrator authorization required")
+		}
+		unlock, err := recoveryLock()
+		if err != nil {
+			return err
+		}
+		defer unlock()
+		// Do not terminate a compiling/activating transaction on the generic APT timeout.
+		c := exec.Command("/usr/lib/intel-graphics-assistant/global-graphics", append([]string{"activate"}, args[1:]...)...)
+		c.Env = append(systemEnv(), "PKEXEC_UID="+strconv.FormatUint(uid, 10))
+		c.Dir = "/"
+		c.Stdout, c.Stderr = os.Stderr, os.Stderr
+		return c.Run()
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()

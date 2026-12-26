@@ -29,6 +29,7 @@ type Report struct {
 	Busy                                      bool
 	Status, Log, Prompt, Mode                 string
 	IntegrationStatus                         string
+	Assistance                                assistanceCapabilities
 	AdminStatus, ProtectionStatus             string
 	AdminAuthorized                           bool
 	Maintenance                               maintenance.Status
@@ -162,7 +163,7 @@ func (m *Application) preflight(r Request) error {
 	}
 	plan := ""
 	if r.Mesa {
-		plan += "Gráficos: Mesa (Iris y ANV) y Vulkan Loader desde publicaciones oficiales cuando APT no ofrezca las versiones estables; compilación en perfil local validado.\n"
+		plan += "Gráficos: Mesa (Iris y ANV) y Vulkan Loader desde publicaciones oficiales cuando APT no ofrezca las versiones estables; compilación validada y activación nativa automática cuando sea compatible. Se conserva el controlador original; un arranque de prueba requiere confirmación.\n"
 		if r.Mode == "clean" {
 			plan += "Reinstalación limpia: reconstrucción de Mesa, Vulkan y vídeo en directorios nuevos; no se purgan paquetes del escritorio.\n"
 		}
@@ -174,7 +175,7 @@ func (m *Application) preflight(r Request) error {
 
 	}
 	if r.Compute {
-		if exists("/usr/bin/ll-cli") {
+		if has("ll-cli") {
 			plan += "\nIntegración Linglong: comprobar Blender de la tienda y reparar el acceso oneAPI del usuario si falla; se revierte si la comprobación no supera la prueba."
 		}
 		if !has("pkexec") || !exists(computeadapter.Helper) || !exists(computeadapter.Probe) {
@@ -276,7 +277,7 @@ func (m *Application) do(r Request) error {
 		}
 		tasks := []installTask{
 			{"Firmware y microcódigo Intel", r.Mesa, func() error { return m.stack("platform") }},
-			{"Graphics Driver (Mesa / Vulkan)", r.Mesa, func() error { return m.installLatestGraphics(r.Mode == "clean") }},
+			{"Graphics Driver (Mesa / Vulkan)", r.Mesa, func() error { return m.installGraphicsIntegrated(r.Mode == "clean") }},
 			{"Intel Compute Runtime", r.Compute, func() error { return m.installNativeCompute(r.Mode == "clean") }},
 			{"Integración Linglong (oneAPI)", r.Compute && exists("/usr/bin/ll-cli"), m.linglongComputeRepair},
 			{"Intel Media Driver", r.Media, func() error { return m.installLatestMedia(r.Mode == "clean") }},
@@ -293,11 +294,7 @@ func (m *Application) do(r Request) error {
 		if installErr != nil {
 			return installErr
 		}
-		if r.Mesa || r.Compute || r.Media {
-			if !m.integrationConfigured() {
-				return m.offerIntegration()
-			}
-		}
+		// Optional monitoring changes APT manual marks; do not make it a condition of installation.
 		return nil
 
 	case "telemetry-enable":

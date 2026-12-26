@@ -12,4 +12,8 @@ printf 'unknown\n' > "$work/dist/unknown.deb"
 printf 'invalid\n' > "$work/dist/intel-graphics-assistant_0.5.0~alpha.8_amd64.deb"
 ln -s unknown.deb "$work/dist/intel-graphics-assistant_0.5.0~alpha.7_amd64.deb"
 "$helper" "$work/dist" 'intel-graphics-assistant_0.5.0~alpha.28_amd64.deb'
-(cd "$work/dist"; sha256sum -c SHA256SUMS; test -f unknown.deb; test -f 'intel-graphics-assistant_0.5.0~alpha.8_amd64.deb'; test -L 'intel-graphics-assistant_0.5.0~alpha.7_amd64.deb'; test ! -e 'intel-graphics-assistant_0.5.0~alpha.25_amd64.deb'; test ! -e 'intel-graphics-assistant_0.5.0~alpha.9_amd64.deb'; test -f 'intel-graphics-assistant_0.5.0~alpha.26_amd64.deb')
+(cd "$work/dist"; sha256sum -c SHA256SUMS; test -f unknown.deb; test -f 'intel-graphics-assistant_0.5.0~alpha.8_amd64.deb'; test -L 'intel-graphics-assistant_0.5.0~alpha.7_amd64.deb'; test -f 'intel-graphics-assistant_0.5.0~alpha.25_amd64.deb'; test -f 'intel-graphics-assistant_0.5.0~alpha.9_amd64.deb'; test -f 'intel-graphics-assistant_0.5.0~alpha.26_amd64.deb')
+
+# Check preservation when publishing an older package too.
+"$helper" "$work/dist" 'intel-graphics-assistant_0.5.0~alpha.9_amd64.deb'
+(cd "$work/dist"; sha256sum -c SHA256SUMS; test "$(wc -l < SHA256SUMS)" -eq 4)

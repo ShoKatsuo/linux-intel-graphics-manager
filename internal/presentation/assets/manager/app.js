@@ -86,10 +86,32 @@ function renderHardware(r) {
     $('batteryCard').classList.toggle('hidden',!batteries.children.length);
     renderDriverUpdates($('cards'),r);
 }
+function updateAssistance(c) {
+    const visible = (id, value) => $(id).classList.toggle('hidden', !value);
+    visible('nativeRecoveryGroup', c.Native);
+    visible('metricsGroup', c.Metrics);
+    visible('globalTrialCard', c.GlobalTrial);
+    visible('globalGraphicsStatus', c.Global || c.GlobalActive);
+    visible('homeTrialNotice', c.GlobalTrial);
+    text('homeTrialHint', c.GlobalTrialReady ? 'Confirma que el escritorio funciona para conservar el nuevo controlador.' : 'Reinicia una vez para probar el nuevo controlador.');
+    visible('globalConfirmButton', c.GlobalTrialReady);
+    text('globalTrialHint', c.GlobalTrialReady ? 'Si el escritorio y tus aplicaciones funcionan, confirma este arranque.' : 'Reinicia una vez para probar el nuevo controlador. El anterior se conserva para recuperación.');
+    visible('globalGroup', !c.GlobalTrial && (c.Global || c.GlobalActive));
+    visible('globalActivateButton', c.Global && !c.GlobalActive);
+    visible('globalRestoreButton', c.GlobalActive && !c.GlobalTrial);
+    visible('integrationGroup', c.Native || c.Linglong);
+    visible('integrationEnable', c.Native && !c.Monitoring);
+    visible('integrationDisable', c.Native && c.Monitoring);
+    visible('syncRuntimes', c.Native && c.Runtimes);
+    visible('linglongRepair', c.Linglong);
+    visible('linglongRemove', c.Linglong);
+    visible('integrationStatus', c.Native);
+}
 function update(r) {
     report = r; busy = r.Busy;
     text('globalGraphicsStatus', (r.Packages || {})['Integración gráfica global'] || 'Sin activación global');
     text('integrationStatus',r.IntegrationStatus||'Sin informe de vigilancia.');
+    updateAssistance(r.Assistance || {});
     if (operationAction && r.LastAction === operationAction) {
         text('status', r.Error ? friendlyError(r.Error) : r.Status);
         $('progress').classList.toggle('busy', busy);
@@ -129,6 +151,7 @@ dlg.oncancel = e => { e.preventDefault(); answer(false); };
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page));
 document.querySelectorAll('[data-settings]').forEach(b=>b.onclick=()=>settingsTab(b.dataset.settings));
 $('cpuJump').onclick=()=>openSystem($('cpuCard'));
+$('reviewTrial').onclick=()=>{page('settings');settingsTab('assistance');$('globalTrialCard').scrollIntoView({block:'nearest'});};
 settingsTab('system');
 function navLabels() { document.querySelectorAll('nav button .nav-label').forEach(label=>{label.parentElement.title=label.textContent;label.parentElement.setAttribute('aria-label',label.textContent);}); }
 document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>action(b.dataset.action));
