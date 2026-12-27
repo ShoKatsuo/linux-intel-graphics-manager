@@ -1,0 +1,165 @@
+name: Prepare release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing version tag (e.g. v0.5.0-alpha.29)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Validate requested tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]
+
+      - name: Checkout tagged source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate version and source
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" ]]
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          [[ "$(cat VERSION)" == "${RELEASE_TAG#v}" ]]
+          [[ -z "$(git status --porcelain)" ]]
+          [[ -f CHANGELOG.md && -f compose.yaml ]]
+
+      - name: Check that release does not already exist
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # A successful lookup means this release must not be replaced.
+          # The create operation also refuses duplicate releases.
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'A release or draft already exists. Review it in GitHub; nothing will be overwritten.' >&2
+            exit 1
+          fi
+
+      - name: Build and run existing quality pipeline
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose up --build --abort-on-container-exit --exit-code-from builder builder
+          [[ "$(cat reports/build-status.txt)" == success ]]
+          sha256sum -c reports/source.sha256
+          (cd dist && sha256sum -c SHA256SUMS)
+
+      - name: Prepare assets and version-specific notes
+        id: prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=${RELEASE_TAG#v}
+          deb_version=${version/-/\~}
+          source_deb="dist/intel-graphics-assistant_${deb_version}_amd64.deb"
+          [[ -f "$source_deb" && ! -L "$source_deb" ]]
+          [[ "$(dpkg-deb -f "$source_deb" Package)" == intel-graphics-assistant ]]
+          [[ "$(dpkg-deb -f "$source_deb" Version)" == "$deb_version" ]]
+          [[ "$(dpkg-deb -f "$source_deb" Architecture)" == amd64 ]]
+          asset_dir=$(mktemp -d "$RUNNER_TEMP/ligm-release.XXXXXXXX")
+          # GitHub may normalize special characters in filenames. The internal
+          # Debian version retains its tilde; the download name uses SemVer.
+          asset="intel-graphics-assistant_${version}_amd64.deb"
+          checksum="SHA256SUMS-${RELEASE_TAG}.txt"
+          cp -- "$source_deb" "$asset_dir/$asset"
+          (cd "$asset_dir" && sha256sum "$asset" > "$checksum" && sha256sum -c "$checksum")
+          notes="$asset_dir/RELEASE_NOTES.md"
+          printf '## %s\n\n' "$RELEASE_TAG" > "$notes"
+          found=0
+          content=0
+          while IFS= read -r line || [[ -n "$line" ]]; do
+            line=${line%$'\r'}
+            if [[ "$line" == '## '* ]]; then
+              if (( found )); then break; fi
+              heading=${line#'## '}
+              if [[ "$heading" == "$version" || "$heading" == "$RELEASE_TAG" || "$heading" == "[$version]" || "$heading" == "[$RELEASE_TAG]" || "$heading" == "$version - "* || "$heading" == "[$version] - "* || "$heading" == "$RELEASE_TAG - "* || "$heading" == "[$RELEASE_TAG] - "* ]]; then
+                found=1
+              fi
+              continue
+            fi
+            if (( found )); then
+              printf '%s\n' "$line" >> "$notes"
+              if [[ "$line" =~ [^[:space:]] ]]; then content=1; fi
+            fi
+          done < CHANGELOG.md
+          if (( ! found || ! content )); then
+            echo "No release notes for $version in CHANGELOG.md" >&2
+            exit 1
+          fi
+          {
+            printf 'directory=%s\n' "$asset_dir"
+            printf 'package=%s\n' "$asset"
+            printf 'checksum=%s\n' "$checksum"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create draft release and verify uploaded assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET_DIR: ${{ steps.prepare.outputs.directory }}
+          PACKAGE: ${{ steps.prepare.outputs.package }}
+          CHECKSUM: ${{ steps.prepare.outputs.checksum }}
+        run: |
+          set -euo pipefail
+          version=${RELEASE_TAG#v}
+          flags=(--draft --verify-tag)
+          if [[ "$version" == *-* ]]; then flags+=(--prerelease --latest=false); fi
+          gh release create "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Linux Intel Graphics Manager $version" \
+            --notes-file "$ASSET_DIR/RELEASE_NOTES.md" \
+            "${flags[@]}" \
+            "$ASSET_DIR/$PACKAGE" "$ASSET_DIR/$CHECKSUM"
+          # Check the actual downloadable bytes, not just the locally generated hash.
+          verify=$(mktemp -d "$RUNNER_TEMP/ligm-verify.XXXXXXXX")
+          trap 'rm -rf -- "$verify"' EXIT
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern "$PACKAGE" --pattern "$CHECKSUM" --dir "$verify"
+          cmp "$ASSET_DIR/$CHECKSUM" "$verify/$CHECKSUM"
+          (cd "$verify" && sha256sum -c "$CHECKSUM")
+          cmp "$ASSET_DIR/$PACKAGE" "$verify/$PACKAGE"
+          [[ "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" == true ]]
+          {
+            printf '## Draft %s\n\n' "$RELEASE_TAG"
+            printf 'Commit: `%s`\n\n' "$(git rev-parse HEAD)"
+            printf 'Build, package metadata and uploaded SHA-256 verified.\n\n'
+            printf 'Public binary publication remains subject to the project release review. This workflow never publishes a draft.\n\n'
+            printf '[Review releases](https://github.com/%s/releases)\n' "$GITHUB_REPOSITORY"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean runner containers and temporary assets
+        if: always()
+        shell: bash
+        env:
+          ASSET_DIR: ${{ steps.prepare.outputs.directory }}
+        run: |
+          if [[ -f compose.yaml ]]; then docker compose down --remove-orphans; fi
+          if [[ -n "$ASSET_DIR" && "$ASSET_DIR" == "$RUNNER_TEMP/ligm-release."* ]]; then
+            rm -rf -- "$ASSET_DIR"
+          fi
