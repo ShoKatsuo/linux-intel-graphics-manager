@@ -15,6 +15,9 @@ valid(){
 valid "$current" || { echo 'Paquete nuevo inválido; dist se conserva.' >&2; exit 1; }
 # The published packages are user-owned deliverables, not build cache.
 # Publish a checksum for the current release only, without removing anything.
+release_version=$(printf '%s' "$version" | tr '~' '-')
+manifest="SHA256SUMS-$release_version"
 tmp=$(mktemp .SHA256SUMS.XXXXXXXX); trap 'rm -f -- "$tmp"' EXIT
 sha256sum "$current" > "$tmp"
-chmod 0644 "$tmp"; mv -f -- "$tmp" SHA256SUMS
+chmod 0644 "$tmp"
+mv -fT -- "$tmp" "$manifest"

@@ -16,14 +16,18 @@ import (
 var operationLogName = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}\.[0-9]{6}\.log$`)
 var commitID = regexp.MustCompile(`^[a-f0-9]{40,64}$`)
 
-// Logs use their operation lock; preserve the newest two even after expiry.
-func pruneOperationLogs(root string, now time.Time) {
+// Keep at most five recent completed operation logs, even on the same day.
+// Active operations and the latest two are protected; older logs expire after seven days.
+const maxOperationLogs = 5
+
+func pruneOperationLogs(root string, now time.Time) int {
+	removed := 0
 	if !safeRoot(root) {
-		return
+		return removed
 	}
 	entries, err := os.ReadDir(root)
 	if err != nil {
-		return
+		return removed
 	}
 	var files []os.DirEntry
 	for _, e := range entries {
@@ -41,7 +45,7 @@ func pruneOperationLogs(root string, now time.Time) {
 			continue
 		}
 		age := now.Sub(info.ModTime())
-		if age < 24*time.Hour || (i < 10 && age < 7*24*time.Hour) {
+		if i < maxOperationLogs && age < 7*24*time.Hour {
 			continue
 		}
 		path := filepath.Join(root, e.Name())
@@ -51,11 +55,16 @@ func pruneOperationLogs(root string, now time.Time) {
 		}
 		if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil {
 			if actual, err := f.Stat(); err == nil && actual.Mode().IsRegular() && os.SameFile(info, actual) {
-				_ = os.Remove(path)
+				if current, err := os.Lstat(path); err == nil && os.SameFile(actual, current) {
+					if os.Remove(path) == nil {
+						removed++
+					}
+				}
 			}
 		}
 		_ = f.Close()
 	}
+	return removed
 }
 
 func regularText(p string) string {

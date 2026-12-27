@@ -31,7 +31,7 @@ Docker Engine with Compose v2 and BuildKit is required for development. Go and G
 docker compose up --build --exit-code-from builder
 ```
 
-The builder runs Go formatting checks, vet, unit tests, race detection and coverage before generating the DEB in `dist/`. Inspect `reports/build-status.txt` and verify `dist/SHA256SUMS` before testing a package. See [quality checks](docs/quality.md) for SonarQube; the release profile requires the Quality Gate.
+The builder runs Go formatting checks, vet, unit tests, race detection and coverage before generating the DEB in `dist/`. Inspect `reports/build-status.txt` and verify `dist/SHA256SUMS-<version>` before testing a package. See [quality checks](docs/quality.md) for SonarQube; the release profile requires the Quality Gate.
 
 The DEB installs both applications, using GTK 3 and an embedded WebKitGTK view. It does not launch an external browser. The package manager handles runtime dependencies; the GUI runs as the normal user. Do not run it with sudo. For pre-alpha.9 installations, close both programs and run `/usr/bin/intel-graphics-installer --migrate-manager` once as the desktop user; future DEB upgrades update both applications together.
 

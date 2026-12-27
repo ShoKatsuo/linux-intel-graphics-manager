@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.3
+
+### Added
+
+- Version-specific SHA-256 manifests for generated DEB packages and release assets.
+- Automatic operation log cleanup on startup and an optional command-line cleanup action.
+
+### Changed
+
+- Retain at most five recent managed operation logs, with active logs protected and older logs expired.
+- Group native and local FFmpeg checks under one application result while retaining their individual outcomes.
+
+### Fixed
+
+- Prevented same-day operation logs from accumulating without a count limit.
+- Prevented checksum manifests from being overwritten across different release versions.
+
+### Notes
+
+- All previously generated DEB packages are preserved.
+- Native multimedia integration remains unchanged; a successful local FFmpeg check does not imply native compatibility.
+- Reference configuration: Deepin 25 (x86-64) with Intel Arc B580.
+- Release drafts require artifact review before public distribution.
+
 ## 0.6.2
 
 ### Added

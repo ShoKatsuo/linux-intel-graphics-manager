@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -61,5 +62,50 @@ func TestLogRetention(t *testing.T) {
 	pruneOperationLogs(root, now)
 	if exists(filepath.Join(root, "20260102-000000.000001.log")) || !exists(filepath.Join(root, "20260101-000000.000001.log")) || !exists(filepath.Join(root, "other.log")) || !exists(filepath.Join(root, "20260103-000000.000001.log")) {
 		t.Fatal("unsafe log pruning")
+	}
+}
+
+func TestRecentLogRetentionIsBounded(t *testing.T) {
+	root := t.TempDir()
+	now := time.Now()
+	for i := 1; i <= 12; i++ {
+		path := filepath.Join(root, fmt.Sprintf("20261227-1400%02d.000001.log", i))
+		if err := os.WriteFile(path, []byte("diagnostic"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	busy := filepath.Join(root, "20261227-140001.000001.log")
+	lock, err := takeLock(busy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	unknown := filepath.Join(root, "manual.log")
+	if err := os.WriteFile(unknown, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "20200101-000000.000001.log")
+	if err := os.Symlink(unknown, link); err != nil {
+		t.Fatal(err)
+	}
+	if got := pruneOperationLogs(root, now); got != 6 {
+		t.Fatalf("removed %d, want 6", got)
+	}
+	for i := 8; i <= 12; i++ {
+		if !exists(filepath.Join(root, fmt.Sprintf("20261227-1400%02d.000001.log", i))) {
+			t.Fatal("recent log lost", i)
+		}
+	}
+	for _, path := range []string{busy, unknown, link} {
+		if _, err := os.Lstat(path); err != nil {
+			t.Fatal(path, err)
+		}
+	}
+	lock.Close()
+	if got := pruneOperationLogs(root, now); got != 1 {
+		t.Fatalf("after release removed %d, want 1", got)
 	}
 }

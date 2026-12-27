@@ -264,6 +264,23 @@ func (m *Application) healthFFmpegScope(tool, node string, env []string, scope s
 	return healthResult(healthPass, "La aplicación codificó todos los fotogramas mediante la GPU.", scope+" · H.264 / VA-API · 1080p / 12 frames")
 }
 
+// A local success must not hide a native failure or count as a second app.
+func combineFFmpegChecks(native HealthCheck, local *HealthCheck) HealthCheck {
+	result := native
+	if local == nil {
+		return result
+	}
+	native.Name = "Bibliotecas del sistema"
+	fallback := *local
+	fallback.Name = "Perfil multimedia local"
+	result.Subchecks = []HealthCheck{native, fallback}
+	result.Evidence = ""
+	if native.State == healthFail && local.State == healthPass {
+		result.Detail = "La codificación funciona con el perfil local, pero no con las bibliotecas del sistema. La integración multimedia nativa requiere atención."
+	}
+	return result
+}
+
 func (m *Application) healthCompatibility() {
 	inventory := map[string]map[string]bool{}
 	for _, r := range graphicsAppRuntimes {
@@ -295,30 +312,25 @@ func (m *Application) healthCompatibility() {
 	observed := observedGraphicsProcesses()
 	for _, a := range apps {
 		a := a
-		var nativeVideo HealthCheck
 		m.healthStep(fmt.Sprintf("%s · %s", a.app.name, a.runtime), func() HealthCheck {
 			switch a.app.probe {
 			case "blender":
 				return m.healthBlenderApp(a)
 			case "ffmpeg":
-				nativeVideo = m.healthFFmpegApp(a)
-				return nativeVideo
+				native := m.healthFFmpegApp(a)
+				if native.State == healthFail {
+					if dir, _ := currentSourceMedia(); dir != "" {
+						if g, ok := arc(); ok {
+							m.log("FFmpeg: comprobación alternativa con el perfil multimedia local")
+							local := m.healthFFmpegScope(a.id, g.Node, mediaSourceEnv(dir), "Perfil local")
+							return combineFFmpegChecks(native, &local)
+						}
+					}
+				}
+				return combineFFmpegChecks(native, nil)
 			}
 			return healthResult(healthSkip, "Aplicación candidata a usar la GPU. No hay una prueba funcional automatizada para ella.", "")
 		})
-		if a.app.probe == "ffmpeg" && nativeVideo.State == healthFail {
-			if dir, _ := currentSourceMedia(); dir != "" {
-				if g, ok := arc(); ok {
-					m.healthStep("FFmpeg · Perfil local", func() HealthCheck {
-						result := m.healthFFmpegScope(a.id, g.Node, mediaSourceEnv(dir), "Perfil local")
-						if result.State == healthPass {
-							result.Detail = "La codificación funciona con el perfil local, pero no con las bibliotecas del sistema. La integración multimedia nativa requiere atención."
-						}
-						return result
-					})
-				}
-			}
-		}
 	}
 	// Process access is separate from installation and functional results. It can
 	// include the compositor, helpers and applications not in the probe registry.

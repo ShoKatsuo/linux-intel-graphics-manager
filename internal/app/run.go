@@ -58,6 +58,12 @@ func Run(role string) {
 	if e := mkdir(state + "/logs"); e != nil {
 		panic(e)
 	}
+	if len(os.Args) == 2 && os.Args[1] == "--clean-logs" {
+		n := pruneOperationLogs(filepath.Join(state, "logs"), time.Now())
+		fmt.Printf("Registros antiguos retirados: %d. Los archivos activos y no reconocidos se conservan.\n", n)
+		return
+	}
+	pruneOperationLogs(filepath.Join(state, "logs"), time.Now())
 	for _, a := range os.Args[1:] {
 		if a == "--no-browser" {
 			testMode = true

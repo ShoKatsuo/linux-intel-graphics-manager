@@ -39,8 +39,9 @@ jobs:
           test "$(dpkg-deb -f "dist/$deb" Package)" = intel-graphics-assistant
           test "$(dpkg-deb -f "dist/$deb" Version)" = "$deb_version"
           test "$(dpkg-deb -f "dist/$deb" Architecture)" = amd64
-          (cd dist; sha256sum -c SHA256SUMS; sha256sum "$deb" | cmp - SHA256SUMS)
-          cp -- "dist/$deb" dist/SHA256SUMS release-assets/
+          manifest="SHA256SUMS-$version"
+          (cd dist; sha256sum -c "$manifest"; sha256sum "$deb" | cmp - "$manifest")
+          cp -- "dist/$deb" "dist/$manifest" release-assets/
       - uses: actions/upload-artifact@v4
         with:
           name: release-assets
@@ -68,12 +69,13 @@ jobs:
           deb_version=${version/-/\~}
           deb="intel-graphics-assistant_${deb_version}_amd64.deb"
           cd release-assets
-          sha256sum "$deb" | cmp - SHA256SUMS
-          sha256sum -c SHA256SUMS
+          manifest="SHA256SUMS-$version"
+          sha256sum "$deb" | cmp - "$manifest"
+          sha256sum -c "$manifest"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             echo 'Release already exists; no existing assets or notes will be replaced.' >&2
             exit 1
           fi
           args=(--draft --verify-tag --title "Linux Intel Graphics Manager $version" --notes-file RELEASE-NOTES.md)
           if [[ "$version" == *-* ]]; then args+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" "$deb" SHA256SUMS "${args[@]}"
+          gh release create "$GITHUB_REF_NAME" "$deb" "$manifest" "${args[@]}"

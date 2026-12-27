@@ -14,6 +14,7 @@ import (
 type HealthCheck struct {
 	Name, State, Detail, Evidence string
 	Millis                        int64
+	Subchecks                     []HealthCheck `json:",omitempty"`
 }
 type HealthReport struct {
 	Action, CheckedAt string

@@ -828,3 +828,6 @@ for (const [source,target] of Object.entries({
  'La codificación funciona con el perfil local, pero no con las bibliotecas del sistema. La integración multimedia nativa requiere atención.':'Encoding works with the local profile, but not with system libraries. Native media integration needs attention.',
  'Perfil local':'Local profile'
 })) translations.set(source,target);
+
+translations.set('Bibliotecas del sistema','System libraries');
+translations.set('Perfil multimedia local','Local multimedia profile');

@@ -72,3 +72,15 @@ func TestGeneralHealthDoesNotLaunchApplicationChecks(t *testing.T) {
 		t.Fatal("unknown action accepted")
 	}
 }
+
+func TestFFmpegLocalSuccessDoesNotHideNativeFailure(t *testing.T) {
+	native := healthResult(healthFail, "native failed", "native")
+	local := healthResult(healthPass, "local passed", "local")
+	got := combineFFmpegChecks(native, &local)
+	if got.State != healthFail || len(got.Subchecks) != 2 || got.Subchecks[0].State != healthFail || got.Subchecks[1].State != healthPass || got.Detail == native.Detail {
+		t.Fatal(got)
+	}
+	if got := combineFFmpegChecks(local, nil); got.State != healthPass || len(got.Subchecks) != 0 {
+		t.Fatal(got)
+	}
+}

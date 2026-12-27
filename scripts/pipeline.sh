@@ -54,7 +54,8 @@ case "${1:-build}" in
             sha256sum VERSION go.mod sonar-project.properties LICENSE NOTICE ACKNOWLEDGEMENTS.md Dockerfile
         } > "$WORK/reports/source.sha256"
         (cd "$PROJECT" && sha256sum -c "$WORK/reports/source.sha256" >/dev/null)
-        (cd "$WORK/dist" && sha256sum -c SHA256SUMS)
+        manifest="SHA256SUMS-$(cat VERSION)"
+        (cd "$WORK/dist" && sha256sum -c "$manifest")
         # Serialize publishing; preserve every previously published package.
         exec 9>"$DIST/.publish.lock"
         flock -x 9
@@ -68,7 +69,7 @@ case "${1:-build}" in
         for artifact in "$WORK/dist/"*.deb; do
             ./scripts/retain-dist.sh "$DIST" "${artifact##*/}"
         done
-        chown "$OWNER:$GROUP" "$DIST/SHA256SUMS"
+        chown "$OWNER:$GROUP" "$DIST/$manifest"
         printf '\nPaquete y reportes generados correctamente.\n'
         ;;
     release)
