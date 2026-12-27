@@ -76,7 +76,7 @@ func regularText(p string) string {
 }
 
 // Only adopt a historical prefix if its name, validation record and official
-// source manifest match the format our installer has produced since alpha.19.
+// source manifest match the managed source profile format.
 func managedSource(root, name, kind string) bool {
 	if !mediaBundleName.MatchString(name) {
 		return false

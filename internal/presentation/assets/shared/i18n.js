@@ -849,3 +849,19 @@ for(const [source,target] of Object.entries({
 }))translations.set(source,target);
 
 translations.set("Se observó acceso a la GPU por esta aplicación. No se comprobó el renderizado.","GPU access was observed for this application. Rendering was not tested.");
+
+for(const [source,target] of Object.entries({
+'Sin errores en las pruebas realizadas':'No errors in completed checks',
+'Las pruebas ejecutadas no detectaron errores; las funciones pendientes aún no se han validado.':'Completed checks found no errors; pending features have not been validated.',
+'aplicaciones con resultado funcional':'applications with a functional result',
+'Las aplicaciones pendientes no se consideran defectuosas.':'Unchecked applications are not considered faulty.',
+'La prueba sin ventana no confirmó aceleración; el navegador de escritorio sigue sin comprobar.':'The headless test did not confirm acceleration; the desktop browser remains unverified.',
+'Actividad GPU observada':'Observed GPU activity',
+'Se observó actividad real en motores GPU durante el muestreo. No es una prueba de rendimiento ni de renderizado.':'GPU engine activity was observed during sampling. This is not a performance or rendering test.',
+'WebGPU no está disponible o no devolvió un resultado verificable en esta sesión de prueba.':'WebGPU is unavailable or did not return verifiable evidence in this test session.',
+'WebGPU seleccionó un adaptador de respaldo; no se confirmó aceleración Intel.':'WebGPU selected a fallback adapter; Intel acceleration was not confirmed.',
+'El resultado del cálculo WebGPU no coincide con los valores esperados.':'The WebGPU compute result did not match the expected values.',
+'WebGPU ejecutó un cálculo y verificó sus cuatro valores con un adaptador Intel.':'WebGPU executed a compute task and verified all four values using an Intel adapter.',
+'WebGPU completó el cálculo, pero no se confirmó que el adaptador sea Intel.':'WebGPU completed the computation, but an Intel adapter could not be confirmed.',
+'WebGL 2 funciona, pero WebGPU produjo un resultado incorrecto.':'WebGL 2 works, but WebGPU returned an incorrect result.'
+}))translations.set(source,target);

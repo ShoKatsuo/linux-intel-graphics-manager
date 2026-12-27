@@ -101,6 +101,9 @@ func isolatedProbe(tool string, args ...string) (string, error) {
 	return string(out), e
 }
 func (m *Application) healthChromiumApp(a appInstance) HealthCheck {
+	if a.runtime != "Sistema" {
+		return m.healthSandboxBrowser(a)
+	}
 	tool, ok := nativeProbeCommand(a)
 	if !ok {
 		return healthResult(healthSkip, "Este formato del navegador todavía no tiene una prueba aislada compatible.", "")
@@ -113,7 +116,16 @@ func (m *Application) healthChromiumApp(a appInstance) HealthCheck {
 	url := "data:text/html;base64," + base64.StdEncoding.EncodeToString([]byte(browserProbePage))
 	out, e := isolatedProbe(tool, "--headless", "--enable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-extensions", "--user-data-dir="+dir, "--dump-dom", url)
 	m.log(out)
-	return browserProbeResult(out, e)
+	result := browserProbeResult(out, e)
+	if result.State == healthPass {
+		webgpu := m.healthNativeWebGPU(tool, dir)
+		result.Subchecks = append(result.Subchecks, webgpu)
+		if webgpu.State == healthFail {
+			result.State = healthFail
+			result.Detail = "WebGL 2 funciona, pero WebGPU produjo un resultado incorrecto."
+		}
+	}
+	return result
 }
 func (m *Application) healthMPVApp(a appInstance) HealthCheck {
 	tool, ok := nativeProbeCommand(a)

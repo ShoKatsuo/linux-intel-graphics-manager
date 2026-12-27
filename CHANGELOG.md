@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.6.6
+
+### Added
+
+- Isolated Firefox WebGL 2 checks for native and supported store installations.
+- Chromium-family WebGL 2 probes for supported Linglong and Flatpak packages.
+- Optional native Chromium WebGPU compute and readback validation without experimental overrides.
+- Observed Intel DRM engine activity using two counter snapshots, distinct from functional validation.
+
+### Changed
+
+- Improve application coverage summaries and distinguish unchecked apps from detected problems.
+- Expand local PNG and restricted SVG icon discovery for desktop exports and Toolbox installations.
+- Preserve existing interface animation preferences and managed graphics drivers.
+
+### Fixed
+
+- Recognize the Firefox Linglong package identifier org.mozilla.firefox-nal.
+- Avoid reporting inconclusive sandbox headless acceleration checks as desktop failures.
+
+### Notes
+
+- Browser runtime checks require compatible package layouts; headless results do not certify desktop or video playback performance.
+- DRM activity is observational and available only for attributable native Intel clients exposing engine time or cycle counters.
+- All historical DEB packages and versioned checksums are preserved.
+
 ## 0.6.5
 
 ### Added

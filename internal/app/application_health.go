@@ -28,7 +28,7 @@ var graphicsApps = []graphicsApp{
 	{"VLC", []string{"vlc"}, []string{"org.videolan.VLC"}, []string{"org.videolan.VLC"}, []string{"vlc"}, ""},
 	{"mpv", []string{"mpv"}, []string{"io.mpv.Mpv"}, []string{"io.mpv.Mpv"}, []string{"mpv"}, "mpv"},
 	{"Steam", []string{"steam"}, []string{"com.valvesoftware.Steam"}, []string{"com.valvesoftware.Steam"}, []string{"steam"}, ""},
-	{"Firefox", []string{"firefox", "firefox-esr"}, []string{"org.mozilla.firefox", "org.mozilla.Firefox", "com.mozilla.firefox"}, []string{"org.mozilla.firefox"}, []string{"firefox"}, ""},
+	{"Firefox", []string{"firefox", "firefox-esr"}, []string{"org.mozilla.firefox", "org.mozilla.Firefox", "com.mozilla.firefox", "org.mozilla.firefox-nal"}, []string{"org.mozilla.firefox"}, []string{"firefox"}, "firefox"},
 	{"Chromium", []string{"chromium", "chromium-browser"}, []string{"org.chromium.Chromium"}, []string{"org.chromium.Chromium"}, []string{"chromium"}, "chromium"},
 	{"Google Chrome", []string{"google-chrome", "google-chrome-stable"}, []string{"cn.google.chrome", "com.google.Chrome"}, []string{"com.google.Chrome"}, nil, "chromium"},
 	{"Godot", []string{"godot", "godot4", "godot3"}, []string{"org.godotengine.Godot"}, []string{"org.godotengine.Godot"}, []string{"godot-4", "godot"}, ""},
@@ -311,6 +311,8 @@ func (m *Application) healthCompatibility() {
 	}
 	observed := observedGraphicsProcesses()
 	nativeObserved := observedNativeExecutables()
+	activity, activityDuration := sampleNativeActivity()
+	activityPaths := desktopActivityPaths(apps, desktops)
 	for _, a := range apps {
 		a := a
 		m.healthStep(fmt.Sprintf("%s · %s", a.app.name, a.runtime), func() HealthCheck {
@@ -320,6 +322,8 @@ func (m *Application) healthCompatibility() {
 					return m.healthBlenderApp(a)
 				case "chromium":
 					return m.healthChromiumApp(a)
+				case "firefox":
+					return m.healthFirefoxApp(a)
 				case "mpv":
 					return m.healthMPVApp(a)
 				case "ffmpeg":
@@ -339,6 +343,18 @@ func (m *Application) healthCompatibility() {
 			}()
 			if result.State == healthSkip && observedNativeApp(a, nativeObserved) {
 				result = healthResult(healthInfo, "Se observó acceso a la GPU por esta aplicación. No se comprobó el renderizado.", "DRM")
+			}
+			n := activityForApp(a, activity)
+			if !n.active() {
+				n = observedDesktopActivity(a, activityPaths, activity)
+			}
+			if n.active() {
+				observed := activityCheck(n, activityDuration)
+				if result.State == healthSkip {
+					result.State = healthInfo
+					result.Detail = observed.Detail
+				}
+				result.Subchecks = append(result.Subchecks, observed)
 			}
 			result.Application = true
 			result.Category = appCategory(a, desktops)

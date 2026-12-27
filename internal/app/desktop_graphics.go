@@ -15,7 +15,7 @@ import (
 type graphicsDesktopRoot struct{ dir, runtime string }
 type graphicsDesktop struct {
 	id, name, runtime, packageID, executable string
-	tryExec, icon                            string
+	tryExec, icon, executablePath            string
 	categories                               []string
 }
 
@@ -154,6 +154,48 @@ func desktopExecIdentity(value string) (string, string, string) {
 	}
 	return cmd, "", ""
 }
+
+// This path is used only to match an already running process, never to launch
+// a program from desktop metadata.
+func desktopNativeExecutable(value, runtime string) string {
+	if runtime != "Sistema" {
+		return ""
+	}
+	tokens := desktopExecTokens(value)
+	if len(tokens) == 0 {
+		return ""
+	}
+	i := 0
+	if filepath.Base(tokens[0]) == "env" {
+		i++
+		for i < len(tokens) && strings.Contains(tokens[i], "=") && !strings.HasPrefix(tokens[i], "-") {
+			i++
+		}
+	}
+	if i >= len(tokens) {
+		return ""
+	}
+	path := tokens[i]
+	switch filepath.Base(path) {
+	case "env", "sh", "bash", "dash", "zsh", "flatpak", "snap", "ll-cli", "electron", "java", "python", "python3", "node", "xdg-open":
+		return ""
+	}
+	if !filepath.IsAbs(path) {
+		if strings.Contains(path, "/") {
+			return ""
+		}
+		p, e := exec.LookPath(path)
+		if e != nil {
+			return ""
+		}
+		path = p
+	}
+	real, e := filepath.EvalSymlinks(path)
+	if e != nil || !filepath.IsAbs(real) {
+		return ""
+	}
+	return real
+}
 func parseGraphicsDesktop(r io.Reader, id, runtime string) (graphicsDesktop, bool, bool) {
 	// hidden is returned separately so higher-priority entries mask system entries.
 	scanner := bufio.NewScanner(io.LimitReader(r, 256*1024))
@@ -197,7 +239,7 @@ func parseGraphicsDesktop(r io.Reader, id, runtime string) (graphicsDesktop, boo
 	if runtime != "Sistema" && pkg == "" {
 		pkg = strings.TrimSuffix(id, ".desktop")
 	}
-	return graphicsDesktop{id: id, name: fields["Name"], runtime: runtime, packageID: pkg, executable: cmd, tryExec: fields["TryExec"], icon: fields["Icon"], categories: strings.Split(fields["Categories"], ";")}, true, false
+	return graphicsDesktop{id: id, name: fields["Name"], runtime: runtime, packageID: pkg, executable: cmd, executablePath: desktopNativeExecutable(fields["Exec"], runtime), tryExec: fields["TryExec"], icon: fields["Icon"], categories: strings.Split(fields["Categories"], ";")}, true, false
 }
 func scanGraphicsDesktops(roots []graphicsDesktopRoot) []graphicsDesktop {
 	var out []graphicsDesktop
@@ -367,6 +409,7 @@ func scanToolboxGraphicsApps(root string) []graphicsDesktop {
 		var product struct {
 			Name   string `json:"name"`
 			Code   string `json:"productCode"`
+			Icon   string `json:"svgIconPath"`
 			Launch []struct {
 				Path string `json:"launcherPath"`
 			} `json:"launch"`
@@ -392,7 +435,18 @@ func scanToolboxGraphicsApps(root string) []graphicsDesktop {
 			if product.Code == "AI" {
 				name = "Android Studio"
 			}
-			found = append(found, graphicsDesktop{id: "toolbox:" + product.Code, name: name, runtime: "Sistema", categories: []string{"IDE"}})
+			icon := ""
+			for _, relIcon := range []string{"bin/studio.png", "bin/idea.png", product.Icon, "bin/studio.svg"} {
+				if relIcon == "" || filepath.IsAbs(relIcon) {
+					continue
+				}
+				candidate := filepath.Join(filepath.Dir(path), relIcon)
+				if rel, e := filepath.Rel(filepath.Dir(path), candidate); e == nil && rel != ".." && !strings.HasPrefix(rel, "../") && exists(candidate) {
+					icon = candidate
+					break
+				}
+			}
+			found = append(found, graphicsDesktop{id: "toolbox:" + product.Code, name: name, runtime: "Sistema", executablePath: target, icon: icon, categories: []string{"IDE"}})
 			break
 		}
 		return nil

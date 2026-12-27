@@ -9,8 +9,8 @@ import (
 func TestPages(t *testing.T) {
 	for _, role := range []string{"installer", "manager"} {
 		t.Run(role, func(t *testing.T) {
-			p := Page(role, "0.5.0-alpha.1")
-			for _, s := range []string{"<style>", "<script>", "0.5.0-alpha.1"} {
+			p := Page(role, "9.8.7-test.1")
+			for _, s := range []string{"<style>", "<script>", "9.8.7-test.1"} {
 				if !strings.Contains(p, s) {
 					t.Fatal(s)
 				}
@@ -150,8 +150,8 @@ func TestManagerReferenceSections(t *testing.T) {
 
 func TestSharedUpdateReport(t *testing.T) {
 	for _, role := range []string{"installer", "manager"} {
-		page := Page(role, "0.5.0-alpha.9")
-		for _, want := range []string{"function renderDriverUpdates", "check-updates", "UpstreamCheckedAt", "Referencia validada", "0.5.0-alpha.9"} {
+		page := Page(role, "9.8.7-test.9")
+		for _, want := range []string{"function renderDriverUpdates", "check-updates", "UpstreamCheckedAt", "Referencia validada", "9.8.7-test.9"} {
 			if !strings.Contains(page, want) {
 				t.Fatalf("%s: missing %s", role, want)
 			}
