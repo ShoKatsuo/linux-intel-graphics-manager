@@ -814,3 +814,17 @@ for (const [source,target] of Object.entries({
 
 translations.set('Procesos con acceso GPU','Processes with GPU access');
 translations.set('Estos procesos de tu sesión tienen abierto un dispositivo DRM. No demuestra actividad de renderizado ni identifica el formato de instalación.','These processes in your session have a DRM device open. This does not demonstrate rendering activity or identify the packaging format.');
+
+for (const [source,target] of Object.entries({
+ 'Entorno consultado. Se combinará con los lanzadores de escritorio.':'Environment queried. Results will be combined with desktop entries.',
+ 'No se encontraron candidatos gráficos en los entornos y lanzadores consultados.':'No graphics candidates were found in the queried environments and desktop entries.',
+ 'Aplicación candidata a usar la GPU. No hay una prueba funcional automatizada para ella.':'Potential GPU-using application. No automated functional test is available for it.',
+ 'FFmpeg no dispone del codificador H.264 VA-API.':'FFmpeg does not provide the H.264 VA-API encoder.',
+ 'No se pudo acceder al dispositivo o a sus bibliotecas por permisos.':'Permission denied accessing the device or its libraries.',
+ 'No se pudo inicializar el controlador de vídeo VA-API.':'The VA-API video driver could not be initialized.',
+ 'No se pudo cargar una dependencia necesaria para la prueba de vídeo.':'A dependency required for the video test could not be loaded.',
+ 'No se completó la codificación H.264 por hardware. Consulta los detalles técnicos.':'Hardware H.264 encoding did not complete. See technical details.',
+ 'La aplicación codificó todos los fotogramas mediante la GPU.':'The application encoded all frames using the GPU.',
+ 'La codificación funciona con el perfil local, pero no con las bibliotecas del sistema. La integración multimedia nativa requiere atención.':'Encoding works with the local profile, but not with system libraries. Native media integration needs attention.',
+ 'Perfil local':'Local profile'
+})) translations.set(source,target);

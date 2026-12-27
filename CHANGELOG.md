@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- Discover graphics application candidates from XDG desktop entries and store exports, including Toolbox and standalone installations; never execute arbitrary launchers.
+- Distinguish native FFmpeg video failures from the managed local media profile and report actionable failure categories.
+
 ## 0.6.0
 
 - Separate graphics health from application compatibility; no external application is required by the general health check.

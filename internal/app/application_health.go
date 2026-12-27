@@ -28,12 +28,17 @@ var graphicsApps = []graphicsApp{
 	{"VLC", []string{"vlc"}, []string{"org.videolan.VLC"}, []string{"org.videolan.VLC"}, []string{"vlc"}, ""},
 	{"mpv", []string{"mpv"}, []string{"io.mpv.Mpv"}, []string{"io.mpv.Mpv"}, []string{"mpv"}, ""},
 	{"Steam", []string{"steam"}, []string{"com.valvesoftware.Steam"}, []string{"com.valvesoftware.Steam"}, []string{"steam"}, ""},
-	{"Firefox", []string{"firefox", "firefox-esr"}, []string{"org.mozilla.firefox"}, []string{"org.mozilla.firefox"}, []string{"firefox"}, ""},
+	{"Firefox", []string{"firefox", "firefox-esr"}, []string{"org.mozilla.firefox", "org.mozilla.Firefox", "com.mozilla.firefox"}, []string{"org.mozilla.firefox"}, []string{"firefox"}, ""},
 	{"Chromium", []string{"chromium", "chromium-browser"}, []string{"org.chromium.Chromium"}, []string{"org.chromium.Chromium"}, []string{"chromium"}, ""},
 	{"Google Chrome", []string{"google-chrome", "google-chrome-stable"}, []string{"com.google.Chrome"}, []string{"com.google.Chrome"}, nil, ""},
 	{"Godot", []string{"godot", "godot4", "godot3"}, []string{"org.godotengine.Godot"}, []string{"org.godotengine.Godot"}, []string{"godot-4", "godot"}, ""},
 	{"Krita", []string{"krita"}, []string{"org.kde.krita"}, []string{"org.kde.krita"}, []string{"krita"}, ""},
 	{"GIMP", []string{"gimp"}, []string{"org.gimp.GIMP"}, []string{"org.gimp.GIMP"}, []string{"gimp"}, ""},
+	{"Inkscape", []string{"inkscape"}, []string{"org.inkscape.Inkscape", "org.inkscape.inkscape"}, []string{"org.inkscape.Inkscape"}, []string{"inkscape"}, ""},
+	{"Android Studio", []string{"android-studio", "jetbrains-studio", "jetbrains-android-studio"}, []string{"com.google.AndroidStudio"}, []string{"com.google.AndroidStudio"}, []string{"android-studio"}, ""},
+	{"Deepin Browser", []string{"deepin-browser", "dde-browser"}, []string{"org.deepin.browser", "com.deepin.browser"}, nil, nil, ""},
+	{"ONLYOFFICE", []string{"desktopeditors", "onlyoffice-desktopeditors"}, []string{"org.onlyoffice.desktopeditors", "com.onlyoffice.desktopeditors"}, []string{"org.onlyoffice.desktopeditors"}, []string{"onlyoffice-desktopeditors"}, ""},
+	{"AnyDesk", []string{"anydesk"}, []string{"com.anydesk.Anydesk", "com.anydesk.AnyDesk"}, []string{"com.anydesk.Anydesk"}, []string{"anydesk"}, ""},
 }
 
 type appRuntime struct {
@@ -229,16 +234,34 @@ func (m *Application) healthFFmpegApp(a appInstance) HealthCheck {
 	if !a.direct || a.runtime != "Sistema" {
 		return healthResult(healthSkip, "Se detectó la aplicación, pero su formato de instalación todavía no tiene una prueba compatible.", "")
 	}
-	// Test the app's normal system libraries, not the assistant's local media profile.
-	out, e := m.healthCommand(baseEnv(), a.id, "-nostdin", "-hide_banner", "-nostats", "-progress", "pipe:1", "-xerror", "-vaapi_device", g.Node, "-f", "lavfi", "-i", "testsrc2=size=128x128:rate=30", "-frames:v", "12", "-vf", "format=nv12,hwupload", "-c:v", "h264_vaapi", "-f", "null", "-")
+	return m.healthFFmpegScope(a.id, g.Node, baseEnv(), "Sistema")
+}
+
+func ffmpegFailure(out string) string {
+	lower := strings.ToLower(out)
+	switch {
+	case strings.Contains(lower, "unknown encoder") || strings.Contains(lower, "encoder not found"):
+		return "FFmpeg no dispone del codificador H.264 VA-API."
+	case strings.Contains(lower, "permission denied"):
+		return "No se pudo acceder al dispositivo o a sus bibliotecas por permisos."
+	case strings.Contains(lower, "vaapi") && (strings.Contains(lower, "device creation failed") || strings.Contains(lower, "failed to initialise") || strings.Contains(lower, "failed to initialize") || strings.Contains(lower, "no va display")):
+		return "No se pudo inicializar el controlador de vídeo VA-API."
+	case strings.Contains(lower, "not found") || strings.Contains(lower, "undefined symbol") || strings.Contains(lower, "cannot open shared object"):
+		return "No se pudo cargar una dependencia necesaria para la prueba de vídeo."
+	default:
+		return "No se completó la codificación H.264 por hardware. Consulta los detalles técnicos."
+	}
+}
+func (m *Application) healthFFmpegScope(tool, node string, env []string, scope string) HealthCheck {
+	out, e := m.healthCommand(env, tool, "-nostdin", "-hide_banner", "-nostats", "-progress", "pipe:1", "-xerror", "-vaapi_device", node, "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=30", "-frames:v", "12", "-vf", "format=nv12,hwupload", "-c:v", "h264_vaapi", "-f", "null", "-")
 	var progress videoProgress
 	for _, line := range strings.Split(out, "\n") {
 		progress.observe(line)
 	}
 	if e != nil || !progress.ended || progress.frames != 12 {
-		return healthResult(healthFail, "La aplicación no completó la codificación de vídeo por hardware con las bibliotecas del sistema.", "H.264 / VA-API")
+		return healthResult(healthFail, ffmpegFailure(out), scope+" · H.264 / VA-API")
 	}
-	return healthResult(healthPass, "La aplicación codificó todos los fotogramas mediante la GPU con las bibliotecas del sistema.", "H.264 / VA-API · 12 frames")
+	return healthResult(healthPass, "La aplicación codificó todos los fotogramas mediante la GPU.", scope+" · H.264 / VA-API · 1080p / 12 frames")
 }
 
 func (m *Application) healthCompatibility() {
@@ -254,27 +277,48 @@ func (m *Application) healthCompatibility() {
 				return healthResult(healthFail, "No se pudo consultar el entorno de aplicaciones.", "")
 			}
 			inventory[r.name] = inventoryIDs(out)
-			return healthResult(healthInfo, "Entorno consultado. Se buscan aplicaciones gráficas conocidas.", "")
+			return healthResult(healthInfo, "Entorno consultado. Se combinará con los lanzadores de escritorio.", "")
 		})
 	}
 	apps := discoverGraphicsApps(inventory, graphicsAppLookup)
+	roots := graphicsDesktopRoots(home, os.Getenv("XDG_DATA_HOME"), os.Getenv("XDG_DATA_DIRS"))
+	desktops := scanGraphicsDesktops(roots)
+	desktops = append(desktops, scanToolboxGraphicsApps(filepath.Join(home, ".local/share/JetBrains/Toolbox/apps"))...)
+	apps = mergeGraphicsDesktops(apps, desktops)
+	sort.SliceStable(apps, func(i, j int) bool { return strings.ToLower(apps[i].app.name) < strings.ToLower(apps[j].app.name) })
+	m.log(fmt.Sprintf("Desktop inventory: %d entries, %d application candidates", len(desktops), len(apps)))
 	if len(apps) == 0 {
 		m.healthStep("Aplicaciones", func() HealthCheck {
-			return healthResult(healthNA, "No se encontraron aplicaciones gráficas conocidas en los entornos consultados.", "")
+			return healthResult(healthNA, "No se encontraron candidatos gráficos en los entornos y lanzadores consultados.", "")
 		})
 	}
 	observed := observedGraphicsProcesses()
 	for _, a := range apps {
 		a := a
+		var nativeVideo HealthCheck
 		m.healthStep(fmt.Sprintf("%s · %s", a.app.name, a.runtime), func() HealthCheck {
 			switch a.app.probe {
 			case "blender":
 				return m.healthBlenderApp(a)
 			case "ffmpeg":
-				return m.healthFFmpegApp(a)
+				nativeVideo = m.healthFFmpegApp(a)
+				return nativeVideo
 			}
-			return healthResult(healthSkip, "Aplicación detectada. Todavía no dispone de una prueba gráfica automatizada.", "")
+			return healthResult(healthSkip, "Aplicación candidata a usar la GPU. No hay una prueba funcional automatizada para ella.", "")
 		})
+		if a.app.probe == "ffmpeg" && nativeVideo.State == healthFail {
+			if dir, _ := currentSourceMedia(); dir != "" {
+				if g, ok := arc(); ok {
+					m.healthStep("FFmpeg · Perfil local", func() HealthCheck {
+						result := m.healthFFmpegScope(a.id, g.Node, mediaSourceEnv(dir), "Perfil local")
+						if result.State == healthPass {
+							result.Detail = "La codificación funciona con el perfil local, pero no con las bibliotecas del sistema. La integración multimedia nativa requiere atención."
+						}
+						return result
+					})
+				}
+			}
+		}
 	}
 	// Process access is separate from installation and functional results. It can
 	// include the compositor, helpers and applications not in the probe registry.
