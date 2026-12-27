@@ -80,3 +80,17 @@ func TestMaintenanceStopsRemainingTransactions(t *testing.T) {
 		t.Fatal(err, ran, m.r.Results)
 	}
 }
+
+func TestDriverInstallTasksAreApplicationIndependent(t *testing.T) {
+	m := &Application{}
+	tasks := m.driverInstallTasks(Request{Mesa: true, Compute: true, Media: true, InstallManager: true, Mode: "clean"})
+	if len(tasks) != 5 {
+		t.Fatalf("unexpected driver tasks: %d", len(tasks))
+	}
+	want := []string{"Firmware y microcódigo Intel", "Graphics Driver (Mesa / Vulkan)", "Intel Compute Runtime", "Intel Media Driver", "Graphics Software"}
+	for i, task := range tasks {
+		if task.name != want[i] {
+			t.Fatalf("unexpected install task %q", task.name)
+		}
+	}
+}

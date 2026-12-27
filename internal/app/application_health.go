@@ -186,8 +186,8 @@ func blenderAppCommand(a appInstance) (string, []string, bool) {
 }
 
 func (m *Application) healthBlenderApp(a appInstance) HealthCheck {
-	if _, ok := arc(); !ok {
-		return healthResult(healthSkip, "Esta prueba de render está validada únicamente para Arc B580.", "")
+	if _, ok := accessibleMediaGPU(); !ok {
+		return healthResult(healthSkip, "No hay una GPU Intel accesible para esta prueba.", "")
 	}
 	tool, args, ok := blenderAppCommand(a)
 	if !ok {
@@ -227,9 +227,9 @@ func (m *Application) healthBlenderApp(a appInstance) HealthCheck {
 }
 
 func (m *Application) healthFFmpegApp(a appInstance) HealthCheck {
-	g, ok := arc()
+	g, ok := accessibleMediaGPU()
 	if !ok {
-		return healthResult(healthSkip, "Esta prueba de vídeo está validada únicamente para Arc B580.", "")
+		return healthResult(healthSkip, "No hay una GPU Intel accesible para esta prueba.", "")
 	}
 	if !a.direct || a.runtime != "Sistema" {
 		return healthResult(healthSkip, "Se detectó la aplicación, pero su formato de instalación todavía no tiene una prueba compatible.", "")
@@ -320,7 +320,7 @@ func (m *Application) healthCompatibility() {
 				native := m.healthFFmpegApp(a)
 				if native.State == healthFail {
 					if dir, _ := currentSourceMedia(); dir != "" {
-						if g, ok := arc(); ok {
+						if g, ok := accessibleMediaGPU(); ok {
 							m.log("FFmpeg: comprobación alternativa con el perfil multimedia local")
 							local := m.healthFFmpegScope(a.id, g.Node, mediaSourceEnv(dir), "Perfil local")
 							return combineFFmpegChecks(native, &local)

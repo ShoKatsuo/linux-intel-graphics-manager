@@ -1,0 +1,236 @@
+#!/usr/bin/env bash
+# Native media integration. No user-owned binaries or configuration are promoted.
+set -Eeuo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
+umask 022
+ROOT=/opt/intel-graphics-assistant/media-global
+STATE=/var/lib/intel-graphics-media-global
+CONF=/etc/ld.so.conf.d/01-intel-graphics-assistant-media.conf
+SELF=/usr/lib/intel-graphics-assistant/global-media
+UNIT=intel-graphics-media-recovery.service
+MARK='# intel-graphics-assistant managed native media'
+fail(){ printf 'Integración multimedia: %s\n' "$*" >&2; exit 1; }
+version_ok(){ [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; }
+complete(){ [[ $(grep -E '^frame=[0-9]+$' "$1" | tail -1) == frame=12 && $(grep -E '^progress=(end|continue)$' "$1" | tail -1) == progress=end ]]; }
+capability(){ local mode=$1 codec=$2 file=$3 profile entry; case $codec in h264) profile=VAProfileH264;; hevc) profile=VAProfileHEVC;; av1) profile=VAProfileAV1;; *) return 1;; esac; case $mode in enc) entry='VAEntrypointEncSlice(LP)?';; dec) entry=VAEntrypointVLD;; *) return 1;; esac; grep -Eq "^[[:space:]]*$profile[^:]*:[[:space:]]*$entry[[:space:]]*$" "$file"; }
+check_loaded(){
+    local log=$1 stem line
+    for stem in libva.so libva-drm.so libigdgmm.so; do
+        grep -Fq "calling init: $prefix/lib/$stem" "$log" || return 1
+        while IFS= read -r line; do [[ $line == *"calling init: $prefix/lib/$stem"* ]] || return 1; done < <(grep -E "calling init: .*/$stem" "$log")
+    done
+    grep -Fq "calling init: $prefix/lib/dri/iHD_drv_video.so" "$log" || return 1
+    while IFS= read -r line; do [[ $line == *"calling init: $prefix/lib/dri/iHD_drv_video.so"* ]] || return 1; done < <(grep -E 'calling init: .*/[^/]+_drv_video\.so' "$log")
+}
+if [[ ${1:-} == self-test ]]; then
+    t=$(mktemp -d); trap 'rm -rf -- "$t"' EXIT
+    printf 'frame=12\nprogress=end\n' > "$t/progress"; complete "$t/progress"
+    printf 'frame=11\nprogress=end\n' > "$t/progress"; if complete "$t/progress"; then fail 'accepted incomplete frames'; fi
+    printf ' VAProfileH264Main : VAEntrypointEncSliceLP\n VAProfileH264Main : VAEntrypointVLD\n VAProfileAV1Profile0 : VAEntrypointVLD\n' > "$t/caps"
+    capability enc h264 "$t/caps"; capability dec h264 "$t/caps"; capability dec av1 "$t/caps"
+    if capability enc av1 "$t/caps" || capability enc hevc "$t/caps"; then fail 'accepted unsupported encode'; fi
+    prefix=/opt/fixture
+    printf 'calling init: %s\n' "$prefix/lib/libva.so.2" "$prefix/lib/libva-drm.so.2" "$prefix/lib/libigdgmm.so.12" "$prefix/lib/dri/iHD_drv_video.so" > "$t/trace"
+    check_loaded "$t/trace"
+    printf 'calling init: /usr/lib/dri/iHD_drv_video.so\n' >> "$t/trace"
+    if check_loaded "$t/trace"; then fail 'accepted mixed driver selection'; fi
+    printf 'frame=12\nprogress=continue\nframe=11\nprogress=end\n' > "$t/progress"
+    if complete "$t/progress"; then fail 'accepted incomplete final frame count'; fi
+    echo 'Media probe parsing and loader trace: OK'; exit 0
+fi
+if [[ ${1:-} == build ]]; then
+    [[ $EUID != 0 && $# == 8 ]] || fail 'worker inválido'
+    prefix=$2 work=$3 media=$4 va=$5 gmm=$6 utils=$7 dri=$8
+    for v in "$media" "$va" "$gmm" "$utils"; do version_ok "$v" || fail 'versión inválida'; done
+    [[ $prefix == "$ROOT"/release-* && $work == "$ROOT"/work-* && $dri == /usr/lib/x86_64-linux-gnu/dri ]] || fail 'ruta no admitida'
+    export HOME="$work/home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+    mkdir -p "$HOME"; cd "$work"
+    export PKG_CONFIG_PATH="$prefix/lib/pkgconfig:$prefix/share/pkgconfig" CMAKE_PREFIX_PATH="$prefix" CPATH="$prefix/include" LIBRARY_PATH="$prefix/lib" LD_LIBRARY_PATH="$prefix/lib"
+    jobs=$(nproc); (( jobs <= 4 )) || jobs=4
+    for p in libva gmmlib media-driver libva-utils; do
+        case $p in libva) tag=$va;; gmmlib) tag=intel-gmmlib-$gmm;; media-driver) tag=intel-media-$media;; libva-utils) tag=$utils;; esac
+        git clone --depth 1 --branch "$tag" --single-branch "https://github.com/intel/$p.git" "$p"
+        printf '%s %s %s\n' "$p" "$tag" "$(git -C "$p" rev-parse HEAD)" >> "$prefix/sources"
+        case $p in
+        libva|libva-utils)
+            extra=(); if [[ $p == libva ]]; then extra=("-Ddriverdir=$prefix/lib/dri:$dri" --sysconfdir=/etc -Dwith_x11=yes -Dwith_wayland=yes); fi
+            meson setup "$p-build" "$p" "--prefix=$prefix" --libdir=lib --includedir=include --buildtype=release --wrap-mode=nofallback "${extra[@]}"
+            meson compile -C "$p-build" -j "$jobs"; meson install -C "$p-build" --no-rebuild;;
+        *)
+            extra=(); if [[ $p == media-driver ]]; then
+                printf '#include <va/va.h>\nint main(void){return vaErrorStr(VA_STATUS_SUCCESS)==0;}\n' > link.c
+                cc "-I$prefix/include" link.c "-L$prefix/lib" -lva -o link-check; ./link-check
+                extra=(-DMEDIA_BUILD_FATAL_WARNINGS=OFF "-DLIBVA_INSTALL_PATH=$prefix/lib/dri" "-DCMAKE_INCLUDE_PATH=$prefix/include" "-DCMAKE_LIBRARY_PATH=$prefix/lib" "-DCMAKE_C_FLAGS=-I$prefix/include" "-DCMAKE_CXX_FLAGS=-I$prefix/include" "-DCMAKE_SHARED_LINKER_FLAGS=-L$prefix/lib" "-DCMAKE_MODULE_LINKER_FLAGS=-L$prefix/lib" "-DCMAKE_EXE_LINKER_FLAGS=-L$prefix/lib")
+            fi
+            cmake -S "$p" -B "$p-build" -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$prefix" -DCMAKE_INSTALL_LIBDIR=lib "-DCMAKE_PREFIX_PATH=$prefix" "-DCMAKE_INSTALL_RPATH=$prefix/lib" "${extra[@]}"
+            cmake --build "$p-build" --parallel "$jobs"; cmake --install "$p-build";;
+        esac
+    done
+    if [[ ! -f $prefix/lib/dri/iHD_drv_video.so ]]; then
+        found=$(find "$prefix" -type f -name iHD_drv_video.so -print -quit); [[ -n $found ]] || fail 'no se generó iHD'
+        mkdir -p "$prefix/lib/dri"; cp -- "$found" "$prefix/lib/dri/iHD_drv_video.so"
+    fi
+    exit 0
+fi
+[[ $EUID == 0 && $(readlink -f -- "$0") == "$SELF" ]] || fail 'se requiere el asistente instalado y autorizado'
+secure_dir(){ local d=$1 mode; [[ -d $d && ! -L $d && $(stat -c %u "$d") == 0 ]] || fail "ruta insegura: $d"; mode=$(stat -c %a "$d"); (( (8#$mode & 022) == 0 )) || fail "ruta modificable: $d"; }
+for d in /opt /var/lib /etc/ld.so.conf.d; do secure_dir "$d"; done
+for d in /opt/intel-graphics-assistant "$ROOT" "$STATE"; do if [[ ! -e $d && ! -L $d ]]; then install -d -m 0755 "$d"; fi; secure_dir "$d"; done
+exec 9>"$STATE/lock"; flock -x 9
+restore(){
+    if [[ -e $CONF || -L $CONF ]]; then
+        [[ -f $CONF && ! -L $CONF ]] && grep -Fxq "$MARK" "$CONF" || fail 'configuración externa conservada'
+        rm -- "$CONF" || return 1
+    fi
+    /sbin/ldconfig || return 1
+    rm -f -- "$STATE/pending" "$STATE/active" "$STATE/versions"
+    echo 'Bibliotecas multimedia de la distribución seleccionadas para procesos nuevos.'
+}
+case ${1:-} in
+restore) [[ $# == 1 ]] || fail 'argumentos inválidos'; restore; exit;;
+recover) [[ $# == 1 ]] || fail 'argumentos inválidos'; if [[ -f $STATE/pending ]]; then restore; fi; exit;;
+activate) [[ $# == 5 ]] || fail 'argumentos inválidos';;
+*) fail 'acción no reconocida';;
+esac
+media=$2 va=$3 gmm=$4 utils=$5
+for v in "$media" "$va" "$gmm" "$utils"; do version_ok "$v" || fail 'versión inválida'; done
+[[ ${PKEXEC_UID:-} =~ ^[1-9][0-9]*$ ]] || fail 'falta identidad autorizada'
+user=$(getent passwd "$PKEXEC_UID" | cut -d: -f1); [[ -n $user ]] || fail 'usuario desconocido'
+[[ $(uname -m) == x86_64 ]] || fail 'arquitectura no validada'
+[[ ! -e $CONF && ! -L $CONF && ! -e $STATE/active && ! -e $STATE/pending ]] || fail 'integración existente: se conserva; restaura antes de cambiarla'
+for node in /sys/class/drm/renderD*; do [[ -f $node/device/vendor ]] || continue; [[ $(cat "$node/device/vendor") == 0x8086 ]] || fail 'entorno multi-vendor: no se cambia la selección nativa'; done
+for tool in git cmake meson ninja pkg-config cc c++ readelf ffmpeg vainfo runuser; do command -v "$tool" >/dev/null || fail "falta $tool"; done
+# Prevent a downgrade of any native package; no package files are overwritten.
+for pair in "libva2:$va" "libigdgmm12:$gmm" "intel-media-va-driver:$media" "intel-media-va-driver-non-free:$media"; do
+    pkg=${pair%:*}; want=${pair##*:}; old=$(dpkg-query -W -f='${Version}' "$pkg:amd64" 2>/dev/null || true); old=${old#*:}; old=${old%%-*}
+    [[ -z $old ]] || dpkg --compare-versions "$want" ge "$old" || fail "versión inferior a $pkg ($old)"
+done
+prefix=$(mktemp -d "$ROOT/release-$media-XXXXXXXX"); work=$(mktemp -d "$ROOT/work-XXXXXXXX"); logs=$(mktemp -d "$STATE/probe-XXXXXXXX")
+probe(){ runuser -u "$user" -- env -i PATH="$PATH" LC_ALL=C.UTF-8 HOME="$(getent passwd "$user" | cut -d: -f6)" "$@"; }
+probe_dir=; build_user=; build_uid=; activated=0; keep=0; conf_tmp=; stage=preparación
+stop_builder(){
+    [[ -n $build_user ]] || return 0
+    if [[ -n $build_uid ]]; then pkill -KILL -u "$build_uid" 2>/dev/null || true; for i in 1 2 3 4 5; do pgrep -u "$build_uid" >/dev/null || break; sleep 1; done; if pgrep -u "$build_uid" >/dev/null; then return 1; fi; fi
+    userdel "$build_user" || return 1; build_user=; build_uid=
+}
+cleanup(){
+    rc=$?; trap - EXIT
+    [[ -z $conf_tmp ]] || rm -f -- "$conf_tmp"
+    if (( activated && rc != 0 )); then (restore) || printf 'No se completó la reversión; se conserva el candidato.\n' >&2; keep=1; fi
+    if [[ -n $build_user ]]; then if ! stop_builder; then keep=1; printf 'Procesos de compilación pendientes; se conserva el área de trabajo.\n' >&2; fi; fi
+    [[ -n $build_user ]] || rm -rf -- "$work"
+    [[ -z $probe_dir ]] || probe rm -rf -- "$probe_dir" || true
+    if (( !keep )); then rm -rf -- "$prefix"; fi
+    if (( rc != 0 )); then printf 'Integración multimedia detenida en %s (código %s).\n' "$stage" "$rc" >&2; for f in "$logs"/*; do [[ -f $f ]] && { printf '\n=== %s ===\n' "${f##*/}"; tail -100 -- "$f"; }; done; fi
+    rm -rf -- "$logs"; exit "$rc"
+}
+trap cleanup EXIT; trap 'exit 130' INT TERM HUP
+probe_dir=$(probe mktemp -d /tmp/igm-media-probe-XXXXXXXX); [[ $probe_dir =~ ^/tmp/igm-media-probe-[A-Za-z0-9]{8}$ ]] || { probe_dir=; fail 'directorio de prueba inválido'; }
+# Keep the compute stack's observed devices as a regression gate when installed.
+compute=/usr/lib/intel-graphics-assistant/compute-probe
+compute_devices(){ grep -E '^(LEVEL_ZERO_GPU|OPENCL_GPU) ' "$1" | sort -u; }
+if [[ -x $compute ]]; then probe timeout 45 "$compute" > "$logs/compute-before" 2>&1 || true; fi
+# Preserve already-working native media capabilities on each device.
+for node in /sys/class/drm/renderD*; do
+    [[ -f $node/device/vendor && $(cat "$node/device/vendor") == 0x8086 ]] || continue
+    name=${node##*/}
+    if ! probe timeout 45 vainfo --display drm --device "/dev/dri/$name" > "$logs/before-$name-vainfo" 2>&1; then rm -f -- "$logs/before-$name-vainfo"; fi
+done
+stage=compilación
+candidate_user=igm-media-$(basename "$work" | cut -c 6- | tr '[:upper:]' '[:lower:]')
+useradd --system --no-create-home --user-group --shell /usr/sbin/nologin "$candidate_user"; build_user=$candidate_user; build_uid=$(id -u "$build_user")
+chown "$build_uid" "$prefix" "$work"; chmod 0700 "$prefix" "$work"
+runuser -u "$build_user" -- env -i PATH="$PATH" LC_ALL=C.UTF-8 "$SELF" build "$prefix" "$work" "$media" "$va" "$gmm" "$utils" /usr/lib/x86_64-linux-gnu/dri
+stop_builder || fail 'procesos de compilación pendientes'
+stage=sellado
+while IFS= read -r -d '' f; do
+    if [[ -L $f ]]; then target=$(readlink -f -- "$f") || fail 'enlace inválido'; [[ $target == "$prefix/"* ]] || fail 'enlace externo';
+    elif [[ ! -f $f && ! -d $f ]]; then fail 'archivo especial'; fi
+done < <(find -P "$prefix" -print0)
+chown -hR root:root "$prefix"; chmod -R a+rX,go-w "$prefix"; chmod 0755 "$prefix"; find "$prefix" -type f -perm /6000 -exec chmod a-s {} +
+for f in "$prefix/lib/libva.so.2" "$prefix/lib/libva-drm.so.2" "$prefix/lib/libigdgmm.so.12" "$prefix/lib/dri/iHD_drv_video.so"; do
+    [[ -f $f ]] || fail "falta $f"; readelf -h "$f" | grep -q ELF64 || fail 'ABI no admitida'
+    if readelf -d "$f" | grep -E 'RPATH|RUNPATH' | grep -E '/home/|/work-|/tmp/'; then fail 'RPATH no persistente'; fi
+done
+# Validate actual system executables, first with candidate library selection,
+# then without any library or VA driver override. Test advertised codec pairs.
+check_media(){
+    local phase=$1 node name caps codec clip log count=0
+    local -a overrides=()
+    [[ $phase != pre ]] || overrides=("LD_LIBRARY_PATH=$prefix/lib")
+    for node in /sys/class/drm/renderD*; do
+        [[ -f $node/device/vendor && $(cat "$node/device/vendor") == 0x8086 ]] || continue
+        name=${node##*/}; node=/dev/dri/$name; ((count+=1))
+        caps="$logs/$phase-$name-vainfo"
+        stage="$phase VA-API $name"; echo "Validando: $stage"
+        probe env "${overrides[@]}" LD_DEBUG=libs timeout 45 vainfo --display drm --device "$node" > "$caps" 2>&1 || fail "$stage"
+        check_loaded "$caps" || fail 'bibliotecas efectivamente cargadas no coinciden'
+        grep -Fq " - $media" "$caps" && grep -q VAEntrypointVLD "$caps" || fail 'versión o perfiles no confirmados'
+        local previous
+        for previous in "$logs/before-$name-vainfo" "$logs/pre-$name-vainfo"; do
+            [[ -f $previous && $previous != "$caps" ]] || continue
+            for codec in h264 hevc av1; do
+                if capability enc "$codec" "$previous" && ! capability enc "$codec" "$caps"; then fail "regresión de codificación $codec"; fi
+                if capability dec "$codec" "$previous" && ! capability dec "$codec" "$caps"; then fail "regresión de decodificación $codec"; fi
+            done
+        done
+        for codec in h264 hevc av1; do
+            if ! capability enc "$codec" "$caps"; then echo "$name $codec: codificación no anunciada"; continue; fi
+            clip="$probe_dir/$phase-$name-$codec.mkv"; log="$logs/$phase-$name-$codec-enc"
+            stage="$phase $name $codec codificación"; echo "Validando: $stage"
+            probe env "${overrides[@]}" LD_DEBUG=libs timeout 120 ffmpeg -nostdin -hide_banner -nostats -progress pipe:1 -xerror -y -vaapi_device "$node" -f lavfi -i testsrc2=size=1920x1080:rate=30 -frames:v 12 -vf format=nv12,hwupload -c:v "${codec}_vaapi" "$clip" > "$log" 2>&1 || fail "$stage"
+            complete "$log" && check_loaded "$log" || fail 'fotogramas incompletos o bibliotecas no confirmadas'
+            if capability dec "$codec" "$caps"; then
+                log="$logs/$phase-$name-$codec-dec"; stage="$phase $name $codec decodificación"; echo "Validando: $stage"
+                probe env "${overrides[@]}" LD_DEBUG=libs timeout 120 ffmpeg -nostdin -hide_banner -nostats -progress pipe:1 -xerror -hwaccel vaapi -hwaccel_device "$node" -hwaccel_output_format vaapi -i "$clip" -vf hwdownload,format=nv12 -f null - > "$log" 2>&1 || fail "$stage"
+                complete "$log" && check_loaded "$log" || fail 'fotogramas incompletos o bibliotecas no confirmadas'
+            fi
+            probe rm -f -- "$clip"
+        done
+        capability enc h264 "$caps" && capability dec h264 "$caps" || fail 'prueba funcional H.264 no disponible en este candidato'
+    done
+    (( count > 0 )) || fail 'no se encontraron dispositivos Intel'
+}
+check_media pre
+printf '%s\n' "${prefix##*/}" > "$prefix/.media-managed-global"
+stage=activación
+systemctl enable "$UNIT"; systemctl is-enabled --quiet "$UNIT"
+printf '%s\n' "$prefix" > "$STATE/pending"
+activated=1
+conf_tmp=$(mktemp /etc/ld.so.conf.d/.igm-media-XXXXXXXX)
+printf '%s\n' "$MARK" "$prefix/lib" > "$conf_tmp"; chmod 0644 "$conf_tmp"; mv -T "$conf_tmp" "$CONF"; /sbin/ldconfig
+check_media post
+if [[ -f $logs/compute-before ]]; then
+    stage='regresión de cómputo'; probe timeout 45 "$compute" > "$logs/compute-after" 2>&1 || true
+    compute_devices "$logs/compute-before" > "$logs/devices-before" || true; compute_devices "$logs/compute-after" > "$logs/devices-after" || true
+    diff -u "$logs/devices-before" "$logs/devices-after" || fail 'cambió el inventario de cómputo'
+fi
+printf '%s\n' "$prefix" > "$STATE/active"; printf '%s\n' "Media $media · LibVA $va · GmmLib $gmm" > "$STATE/versions"
+keep=1; rm -f -- "$STATE/pending"
+# Retain one previous sealed managed release; do not touch unknown or mapped files.
+prune_releases(){
+    local p marker previous= modified newest=0 mounts
+    mounts=$(findmnt -rn -o SOURCE,TARGET) || return 0
+    for p in "$ROOT"/release-*; do
+        [[ $p != "$prefix" && -d $p && ! -L $p && ${p##*/} =~ ^release-[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?-[A-Za-z0-9]{8}$ ]] || continue
+        marker="$p/.media-managed-global"
+        [[ -f $marker && ! -L $marker && $(stat -c %u "$p") == 0 && $(cat "$marker") == "${p##*/}" ]] || continue
+        modified=$(stat -c %Y "$marker") || continue
+        if [[ -z $previous ]] || (( modified > newest )); then previous=$p; newest=$modified; fi
+    done
+    for p in "$ROOT"/release-*; do
+        [[ $p != "$prefix" && $p != "$previous" && -d $p && ! -L $p && ${p##*/} =~ ^release-[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?-[A-Za-z0-9]{8}$ ]] || continue
+        marker="$p/.media-managed-global"
+        [[ -f $marker && ! -L $marker && $(stat -c %u "$p") == 0 && $(cat "$marker") == "${p##*/}" ]] || continue
+        if grep -Fq "$p/" /proc/[0-9]*/maps 2>/dev/null || grep -Fq "$p/" <<< "$mounts" || grep -Fq " $p" <<< "$mounts"; then continue; fi
+        # If a process map could not be read, conservatively preserve the release.
+        local maps_ok=1 mapfile r
+        for mapfile in /proc/[0-9]*/maps; do
+            if grep -Fq "$p/" "$mapfile" 2>/dev/null; then maps_ok=0; break; else r=$?; if (( r > 1 )) && [[ -d ${mapfile%/maps} ]]; then maps_ok=0; break; fi; fi
+        done
+        (( maps_ok )) || continue
+        rm -rf --one-file-system -- "$p" || true
+    done
+}
+prune_releases || true
+echo "Integración multimedia nativa validada: Media $media, LibVA $va y GmmLib $gmm. Las aplicaciones nuevas utilizan las bibliotecas del sistema gestionadas."

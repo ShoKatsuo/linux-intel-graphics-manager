@@ -42,7 +42,7 @@ func graphicsSourceEnv(dir string) []string {
 func (m *Application) verifySourceGraphics(dir, version, vk string) error {
 	g, ok := arc()
 	if !ok {
-		return errors.New("Arc B580 no detectada")
+		return errors.New("No se detectó una GPU compatible con la instalación validada")
 	}
 	prime := "DRI_PRIME=pci-" + strings.NewReplacer(":", "_", ".", "_").Replace(g.PCI)
 	env := append(graphicsSourceEnv(dir), prime)
@@ -65,7 +65,7 @@ func (m *Application) verifySourceGraphics(dir, version, vk string) error {
 	out, err := capture("", env, "timeout", "45", "glxinfo", "-B")
 	m.log(out)
 	if err != nil || !strings.Contains(out, "Mesa "+version) || !strings.Contains(strings.ToLower(out), "b580") || strings.Contains(strings.ToLower(out), "llvmpipe") {
-		return errors.New("Mesa compilado no superó OpenGL en Arc B580")
+		return errors.New("Mesa compilado no superó OpenGL en la GPU seleccionada")
 	}
 	// vulkaninfo can use dlopen, so ldd on its executable is not evidence
 	// of the loader actually used. Trace glibc initialization in the real probe.
@@ -76,7 +76,7 @@ func (m *Application) verifySourceGraphics(dir, version, vk string) error {
 		m.log("Vulkan biblioteca cargada: " + path)
 	}
 	if err != nil || !strings.Contains(info, version) || !strings.Contains(strings.ToLower(info), "b580") {
-		return errors.New("ANV compilado no superó Vulkan en Arc B580")
+		return errors.New("ANV compilado no superó Vulkan en la GPU seleccionada")
 	}
 	if !vulkanLibraryLoaded(loaded, filepath.Join(dir, "lib", "libvulkan.so.1")) {
 		return errors.New("Vulkan: no se confirmó la carga efectiva del loader compilado")

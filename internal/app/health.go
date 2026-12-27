@@ -189,47 +189,98 @@ func (m *Application) healthCompute() {
 		})
 	}
 }
-func (m *Application) healthMedia() {
-	m.healthStep("VA-API", func() HealthCheck {
-		g, ok := arc()
-		if !ok {
-			return healthResult(healthSkip, "La comprobación de perfiles multimedia está validada únicamente para Arc B580.", "")
+
+// Use the PCI inventory, not a reference board, for multimedia diagnostics.
+func accessibleMediaGPU() (GPU, bool) {
+	gs := gpus()
+	for _, g := range gs {
+		if g.Access && g.Driver == "xe" {
+			return g, true
 		}
-		env := append(baseEnv(), "LIBVA_DRIVER_NAME=iHD")
-		tool := "vainfo"
-		scope := "Sistema"
-		if dir, _ := currentSourceMedia(); dir != "" {
-			env = mediaSourceEnv(dir)
-			tool = dir + "/bin/vainfo"
-			scope = "Perfil local"
+	}
+	for _, g := range gs {
+		if g.Access {
+			return g, true
 		}
-		if !has(tool) {
-			return healthToolMissing("vainfo")
-		}
-		out, e := m.healthCommand(env, tool, "--display", "drm", "--device", g.Node)
-		if e != nil || !arcMediaProfilesOK(out) {
-			return healthResult(healthFail, "No se confirmaron todos los perfiles de vídeo esperados.", scope)
-		}
-		return healthResult(healthPass, "El controlador anuncia codificación y decodificación H.264, HEVC y AV1.", scope)
-	})
+	}
+	return GPU{}, false
 }
-func (m *Application) healthVideo() {
-	g, ok := arc()
-	if !ok || !has("ffmpeg") {
-		m.healthStep("Vídeo por hardware", func() HealthCheck {
-			if !ok {
-				return healthResult(healthSkip, "Esta prueba de vídeo está validada únicamente para Arc B580.", "")
+func codecCapability(out, codec string, encode bool) bool {
+	profiles := map[string]string{"h264": "VAProfileH264", "hevc": "VAProfileHEVC", "av1": "VAProfileAV1"}
+	prefix, known := profiles[codec]
+	if !known {
+		return false
+	}
+	for _, line := range strings.Split(out, "\n") {
+		p, e, ok := strings.Cut(line, ":")
+		if !ok || !strings.HasPrefix(strings.TrimSpace(p), prefix) {
+			continue
+		}
+		e = strings.TrimSpace(e)
+		if encode && (e == "VAEntrypointEncSlice" || e == "VAEntrypointEncSliceLP") || !encode && e == "VAEntrypointVLD" {
+			return true
+		}
+	}
+	return false
+}
+func (m *Application) mediaScopes(g GPU, fn func([]string, string, string)) {
+	native := baseEnv()
+	// Prefer the installed system tool; a local executable with a built-in RPATH
+	// cannot serve as evidence of native library resolution.
+	if !has("vainfo") {
+		m.healthStep("VA-API · "+g.Name+" · Sistema", func() HealthCheck { return healthToolMissing("vainfo") })
+	} else {
+		out, e := m.healthCommand(native, "vainfo", "--display", "drm", "--device", g.Node)
+		m.healthStep("VA-API · "+g.Name+" · Sistema", func() HealthCheck {
+			if e != nil || !strings.Contains(out, "VAEntrypointVLD") {
+				return healthResult(healthFail, "No se pudo inicializar el controlador multimedia del sistema.", "Sistema")
 			}
-			return healthToolMissing("ffmpeg")
+			return healthResult(healthPass, "El controlador multimedia nativo anuncia perfiles de decodificación.", "Sistema")
 		})
+		if e == nil && strings.Contains(out, "VAEntrypointVLD") {
+			fn(native, "Sistema", out)
+			return
+		}
+	}
+	if dir, _ := currentSourceMedia(); dir != "" {
+		env := mediaSourceEnv(dir)
+		out, e := m.healthCommand(env, dir+"/bin/vainfo", "--display", "drm", "--device", g.Node)
+		m.healthStep("VA-API · "+g.Name+" · Perfil local", func() HealthCheck {
+			if e != nil || !strings.Contains(out, "VAEntrypointVLD") {
+				return healthResult(healthFail, "No se pudo inicializar el perfil multimedia local.", "Perfil local")
+			}
+			return healthResult(healthPass, "El perfil multimedia local anuncia perfiles de decodificación; no sustituye el resultado nativo.", "Perfil local")
+		})
+		if e == nil && strings.Contains(out, "VAEntrypointVLD") {
+			fn(env, "Perfil local", out)
+		}
+	}
+}
+func (m *Application) healthMedia() {
+	gs := gpus()
+	if len(gs) == 0 {
+		m.healthStep("VA-API", func() HealthCheck { return healthResult(healthNA, "No se detectaron GPU Intel.", "") })
 		return
 	}
-	env := append(baseEnv(), "LIBVA_DRIVER_NAME=iHD")
-	scope := "Sistema"
-	if dir, _ := currentSourceMedia(); dir != "" {
-		env = mediaSourceEnv(dir)
-		scope = "Perfil local"
+	for _, g := range gs {
+		m.mediaScopes(g, func([]string, string, string) {})
 	}
+}
+func (m *Application) healthVideo() {
+	if !has("ffmpeg") {
+		m.healthStep("Vídeo por hardware", func() HealthCheck { return healthToolMissing("ffmpeg") })
+		return
+	}
+	gs := gpus()
+	if len(gs) == 0 {
+		m.healthStep("Vídeo por hardware", func() HealthCheck { return healthResult(healthNA, "No se detectaron GPU Intel.", "") })
+		return
+	}
+	for _, g := range gs {
+		m.mediaScopes(g, func(env []string, scope, profiles string) { m.healthVideoGPU(g, env, scope, profiles) })
+	}
+}
+func (m *Application) healthVideoGPU(g GPU, env []string, scope, profiles string) {
 	t, e := os.MkdirTemp(state, "video-")
 	if e != nil {
 		m.healthStep("Vídeo por hardware", func() HealthCheck {
@@ -242,7 +293,10 @@ func (m *Application) healthVideo() {
 		codec := codec
 		encoded := false
 		file := t + "/" + codec + ".mkv"
-		m.healthStep(strings.ToUpper(codec)+" · Codificación", func() HealthCheck {
+		m.healthStep(strings.ToUpper(codec)+" · Codificación · "+g.Name+" · "+scope, func() HealthCheck {
+			if !codecCapability(profiles, codec, true) {
+				return healthResult(healthNA, "El controlador no anuncia codificación para este códec.", scope)
+			}
 			var progress videoProgress
 			e := m.runObserved("", env, progress.observe, "timeout", "120", "ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-progress", "pipe:1", "-xerror", "-y", "-vaapi_device", g.Node, "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=60", "-frames:v", "180", "-vf", "format=nv12,hwupload", "-c:v", codec+"_vaapi", file)
 			info, statErr := os.Stat(file)
@@ -252,7 +306,10 @@ func (m *Application) healthVideo() {
 			}
 			return healthResult(healthPass, "Se generó un vídeo de prueba mediante VA-API.", scope+" · 1080p / 180 frames")
 		})
-		m.healthStep(strings.ToUpper(codec)+" · Decodificación", func() HealthCheck {
+		m.healthStep(strings.ToUpper(codec)+" · Decodificación · "+g.Name+" · "+scope, func() HealthCheck {
+			if !codecCapability(profiles, codec, false) {
+				return healthResult(healthNA, "El controlador no anuncia decodificación para este códec.", scope)
+			}
 			if !encoded {
 				return healthResult(healthSkip, "No se generó el vídeo de prueba necesario.", scope)
 			}

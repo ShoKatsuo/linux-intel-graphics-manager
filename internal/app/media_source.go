@@ -48,7 +48,7 @@ func mediaSourceEnv(dir string) []string {
 func (m *Application) verifySourceMedia(dir, version string) error {
 	g, ok := arc()
 	if !ok {
-		return errors.New("No se detectó Arc B580")
+		return errors.New("No se detectó una GPU compatible con la instalación validada")
 	}
 	env := mediaSourceEnv(dir)
 	for _, file := range []string{dir + "/bin/vainfo", dir + "/lib/dri/iHD_drv_video.so"} {
@@ -65,7 +65,7 @@ func (m *Application) verifySourceMedia(dir, version string) error {
 	out, err := capture("", env, "timeout", "60", dir+"/bin/vainfo", "--display", "drm", "--device", g.Node)
 	m.log(out)
 	if err != nil || !strings.Contains(out, version) || !arcMediaProfilesOK(out) {
-		return errors.New("La compilación no superó la validación VA-API de Arc B580")
+		return errors.New("La compilación no superó la validación VA-API de la GPU seleccionada")
 	}
 	return nil
 }

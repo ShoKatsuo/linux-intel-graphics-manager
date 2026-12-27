@@ -256,15 +256,15 @@ func stageComputeLibraries(bundle string, log func(string)) (bool, error) {
 	return opencl, nil
 }
 
-// Render the factory scene using only the Arc GPU, with Embree explicitly on.
+// Render the factory scene using only a detected oneAPI GPU, with Embree explicitly on.
 // Do not persist preferences or modify user projects.
 const blenderOneAPITest = `import bpy, _cycles, tempfile, os
 print("IGM_DEVICES", _cycles.available_devices("ONEAPI"), flush=True)
 p = bpy.context.preferences.addons["cycles"].preferences
 p.compute_device_type = "ONEAPI"
 p.refresh_devices()
-selected = [d for d in p.devices if d.type == "ONEAPI" and "Arc" in d.name]
-assert selected, "Arc oneAPI ausente"
+selected = [d for d in p.devices if d.type == "ONEAPI"]
+assert selected, "GPU oneAPI ausente"
 for d in p.devices:
     d.use = (d.id == selected[0].id and d.type == "ONEAPI")
 p.use_oneapirt = True
@@ -325,7 +325,7 @@ func (m *Application) linglongComputeRepair() (err error) {
 		return errors.New("Cierra Blender antes de comprobar la integración Linglong")
 	}
 	if m.linglongProbe() == nil {
-		m.log("Linglong: render Arc oneAPI con Embree verificado; no se modificó la configuración.")
+		m.log("Linglong: render GPU oneAPI con Embree verificado; no se modificó la configuración.")
 		return nil
 	}
 	v, e := capture("", nil, "/usr/bin/ll-cli", "--version")
@@ -456,7 +456,7 @@ func (m *Application) linglongComputeRepair() (err error) {
 		m.log("Linglong: limpieza diferida: " + e.Error())
 	}
 
-	m.log("Linglong: render Arc oneAPI con Embree/RTAS superado desde Blender de la tienda. Configuración persistente por usuario.")
+	m.log("Linglong: render GPU oneAPI con Embree/RTAS superado desde Blender de la tienda. Configuración persistente por usuario.")
 	return nil
 }
 func (m *Application) linglongComputeRemove() error {

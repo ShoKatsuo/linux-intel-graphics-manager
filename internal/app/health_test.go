@@ -45,3 +45,13 @@ func TestVideoProgressRequiresFullCompletion(t *testing.T) {
 		t.Fatal("short video accepted")
 	}
 }
+
+func TestCodecCapabilityUsesAdvertisedDirection(t *testing.T) {
+	p := " VAProfileH264Main : VAEntrypointEncSliceLP\n VAProfileH264Main : VAEntrypointVLD\n VAProfileAV1Profile0 : VAEntrypointVLD\n"
+	if !codecCapability(p, "h264", true) || !codecCapability(p, "h264", false) || !codecCapability(p, "av1", false) {
+		t.Fatal("advertised capability lost")
+	}
+	if codecCapability(p, "av1", true) || codecCapability(p, "hevc", false) || codecCapability(p, "unknown", false) {
+		t.Fatal("unsupported capability accepted")
+	}
+}

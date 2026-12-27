@@ -54,11 +54,15 @@ func gpus() []GPU {
 		dr, _ := filepath.EvalSymlinks(d + "/driver")
 		id := read(d + "/device")
 		g := GPU{ID: id, PCI: filepath.Base(real), Node: "/dev/dri/" + filepath.Base(p), Driver: filepath.Base(dr), Name: "Intel GPU " + id}
-		if id == "0xe20b" {
-			g.Name = "Intel Arc B580"
-		}
-		if id == "0xa780" {
-			g.Name = "Intel UHD 770"
+		if has("lspci") {
+			if out, e := capture("", nil, "lspci", "-s", g.PCI, "-vmm"); e == nil {
+				for _, line := range strings.Split(out, "\n") {
+					if name, ok := strings.CutPrefix(line, "Device:"); ok && strings.TrimSpace(name) != "" {
+						g.Name = strings.TrimSpace(name)
+						break
+					}
+				}
+			}
 		}
 		f, e := os.OpenFile(g.Node, os.O_RDWR, 0)
 		if e == nil {
@@ -92,7 +96,7 @@ func supported() bool {
 }
 func allowed() error {
 	if !supported() {
-		return errors.New("Instalación automática disponible únicamente para Deepin 25 x86-64 con Arc B580, xe y acceso DRM. Diagnóstico disponible en otros equipos.")
+		return errors.New("La instalación automática aún no está validada para esta combinación de distribución, hardware y controlador del kernel. Puedes utilizar los diagnósticos.")
 	}
 	return nil
 }
@@ -169,6 +173,7 @@ func (m *Application) scan() {
 		p["Mesa local"] = mesaVersion + " / Vulkan " + vk + " · perfil local"
 	}
 	p["Integración gráfica global"] = globalGraphicsStatus()
+	p["Integración multimedia nativa"] = globalMediaStatus()
 	protection := ""
 	if regexp.MustCompile(`(?m)^ID="?deepin"?$`).MatchString(read("/etc/os-release")) {
 		protection = "Deepin Solid: se conserva la protección del sistema."

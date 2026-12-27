@@ -10,7 +10,7 @@ import (
 const globalConfig = "/etc/ld.so.conf.d/00-intel-graphics-assistant-global.conf"
 
 type assistanceCapabilities struct {
-	Native, Linglong, Runtimes, Metrics, Global, GlobalActive, GlobalTrial, GlobalTrialReady, Monitoring bool
+	Native, Linglong, Runtimes, Metrics, Global, GlobalActive, GlobalTrial, GlobalTrialReady, Monitoring, MediaGlobalActive bool
 }
 
 func assistanceFor(supported, linglong, flatpak, snap, metrics, x11, helper, active, trial, ready, monitoring bool) assistanceCapabilities {
@@ -25,7 +25,9 @@ func currentAssistance(supported bool) assistanceCapabilities {
 	trial := exists(globalState + "/trial")
 	boot := read("/proc/sys/kernel/random/boot_id")
 	ready := boot != "" && read(globalState+"/testboot") == boot
-	return assistanceFor(supported, exists("/usr/bin/ll-cli"), has("flatpak"), has("snap"), supported, strings.EqualFold(os.Getenv("XDG_SESSION_TYPE"), "x11"), exists(globalHelper), active, trial, ready, exists("/etc/systemd/system/timers.target.wants/intel-graphics-integration.timer"))
+	c := assistanceFor(supported, exists("/usr/bin/ll-cli"), has("flatpak"), has("snap"), supported, strings.EqualFold(os.Getenv("XDG_SESSION_TYPE"), "x11"), exists(globalHelper), active, trial, ready, exists("/etc/systemd/system/timers.target.wants/intel-graphics-integration.timer"))
+	c.MediaGlobalActive = supported && exists(globalMediaConfig)
+	return c
 }
 
 // Only attempt activation after the existing local graphics install has succeeded.

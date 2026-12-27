@@ -176,9 +176,6 @@ func (m *Application) preflight(r Request) error {
 
 	}
 	if r.Compute {
-		if has("ll-cli") {
-			plan += "\nIntegración Linglong: comprobar Blender de la tienda y reparar el acceso oneAPI del usuario si falla; se revierte si la comprobación no supera la prueba."
-		}
 		if !has("pkexec") || !exists(computeadapter.Helper) || !exists(computeadapter.Probe) {
 			m.mu.Lock()
 			m.r.ComputeBlocked = true
@@ -186,12 +183,15 @@ func (m *Application) preflight(r Request) error {
 			return errors.New("Falta el servicio de instalación nativa o la autorización Polkit.")
 		}
 		plan += "\nCómputo: Level Zero, OpenCL y dependencias mediante APT. Se consulta la publicación estable oficial y su compilador asociado; se mostrará el plan exacto antes de pedir autorización. No se eliminarán paquetes ni se reducirán versiones."
+		if has("ll-cli") || has("flatpak") || has("snap") {
+			plan += "\nLos entornos aislados pueden requerir integración adicional; el instalador no ejecuta aplicaciones de terceros."
+		}
 		if r.Mode == "clean" {
 			plan += "\nLa opción limpia fuerza la transacción de reparación/reinstalación de cómputo sin desinstalar previamente los paquetes."
 		}
 	}
 	if r.Media {
-		plan += "\nVídeo: se resolverá la última publicación estable de Intel. Si APT no ofrece esa versión funcional, se compilarán Media Driver, LibVA, GmmLib y vainfo para el perfil Vídeo local.\n"
+		plan += "\nVídeo: se resolverá la última publicación estable de Intel. Cuando sea necesario se compilarán Media Driver, LibVA, GmmLib y vainfo para una activación nativa validada, conservando las bibliotecas de la distribución.\n"
 	}
 	if r.InstallManager {
 		plan += "\nGraphics Software: verificar acceso a la aplicación."
@@ -202,8 +202,19 @@ func (m *Application) preflight(r Request) error {
 	m.log(plan)
 	return nil
 }
+
+// Installation must not launch or configure any third-party application.
+func (m *Application) driverInstallTasks(r Request) []installTask {
+	return []installTask{
+		{"Firmware y microcódigo Intel", r.Mesa, func() error { return m.stack("platform") }},
+		{"Graphics Driver (Mesa / Vulkan)", r.Mesa, func() error { return m.installGraphicsIntegrated(r.Mode == "clean") }},
+		{"Intel Compute Runtime", r.Compute, func() error { return m.installNativeCompute(r.Mode == "clean") }},
+		{"Intel Media Driver", r.Media, func() error { return m.installMediaIntegrated(r.Mode == "clean") }},
+		{"Graphics Software", r.InstallManager && product == "installer", installManager},
+	}
+}
 func (m *Application) do(r Request) error {
-	if product == "manager" && !in([]string{"scan", "check-updates", "open-installer", "graphics", "compute", "media", "video", "health-all", "check-native-backup", "restore-media", "restore-native", "clean-native-backups", "telemetry-enable", "telemetry-disable", "compatibility", "integration-enable", "integration-disable", "linglong-compute", "linglong-compute-remove", "sync-runtimes", "global-graphics", "global-confirm", "global-restore", "launch", "open-font", "open-power", "open-display"}, r.Action) {
+	if product == "manager" && !in([]string{"scan", "check-updates", "open-installer", "graphics", "compute", "media", "video", "health-all", "check-native-backup", "restore-media", "restore-global-media", "restore-native", "clean-native-backups", "telemetry-enable", "telemetry-disable", "compatibility", "integration-enable", "integration-disable", "linglong-compute", "linglong-compute-remove", "sync-runtimes", "global-graphics", "global-confirm", "global-restore", "launch", "open-font", "open-power", "open-display"}, r.Action) {
 		return errors.New("Abre el asistente de actualizaciones independiente.")
 	}
 	if product == "installer" && !in([]string{"scan", "check-updates", "plan", "install", "reboot", "authorize", "refresh-indices"}, r.Action) {
@@ -276,14 +287,7 @@ func (m *Application) do(r Request) error {
 				return errors.New("Deepin: hay una operación de mantenimiento pendiente. Reinicia o vuelve a abrir el instalador.")
 			}
 		}
-		tasks := []installTask{
-			{"Firmware y microcódigo Intel", r.Mesa, func() error { return m.stack("platform") }},
-			{"Graphics Driver (Mesa / Vulkan)", r.Mesa, func() error { return m.installGraphicsIntegrated(r.Mode == "clean") }},
-			{"Intel Compute Runtime", r.Compute, func() error { return m.installNativeCompute(r.Mode == "clean") }},
-			{"Integración Linglong (oneAPI)", r.Compute && exists("/usr/bin/ll-cli"), m.linglongComputeRepair},
-			{"Intel Media Driver", r.Media, func() error { return m.installLatestMedia(r.Mode == "clean") }},
-			{"Graphics Software", r.InstallManager && product == "installer", installManager},
-		}
+		tasks := m.driverInstallTasks(r)
 		installErr := m.runInstallTasks(tasks)
 		if product == "installer" && errors.Is(installErr, maintdomain.ErrRequired) {
 			if e := m.adminRun("maintenance", "open"); e != nil {
@@ -324,6 +328,11 @@ func (m *Application) do(r Request) error {
 		return m.restore("mesa")
 	case "restore-media":
 		return m.restore("media")
+	case "restore-global-media":
+		if !m.ask("Volver a las bibliotecas multimedia de la distribución. No se modifican las copias locales ni los paquetes. ¿Continuar?") {
+			return errComponentSkipped
+		}
+		return m.adminRun("global-media-restore")
 	case "open-display":
 		return openDesktopSettings("display")
 	case "open-font":

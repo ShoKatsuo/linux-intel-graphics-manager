@@ -63,14 +63,10 @@ func gpuDetails(g *GPU, device string) {
 	g.Clock = gpuClock(device)
 	if g.ID == "0xe20b" {
 		g.Kind = "Dedicados"
-		g.XeCores = 20
-		g.VRAMPhysical = "12 GB"
 	} else if g.ID == "0xa780" || g.ID == "0xa7a0" {
 		g.Kind = "Integrados"
 	}
-	if g.ID == "0xa7a0" {
-		g.Name = "Intel Iris Xe Graphics"
-	}
+
 	if g.Driver == "xe" {
 		if m, e := hw.ReadXeMemory(g.Node); e == nil {
 			g.VRAM = gib(m.Total)

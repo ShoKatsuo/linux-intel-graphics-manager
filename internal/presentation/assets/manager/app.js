@@ -89,6 +89,7 @@ function renderHardware(r) {
 function updateAssistance(c) {
     const visible = (id, value) => $(id).classList.toggle('hidden', !value);
     visible('nativeRecoveryGroup', c.Native);
+    visible('mediaGlobalRestore', c.MediaGlobalActive);
     visible('metricsGroup', c.Metrics);
     visible('globalTrialCard', c.GlobalTrial);
     visible('globalGraphicsStatus', c.Global || c.GlobalActive);

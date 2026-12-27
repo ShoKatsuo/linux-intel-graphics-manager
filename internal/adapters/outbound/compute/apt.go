@@ -529,10 +529,46 @@ func globalActivationRequest(args []string) bool {
 	return version.MatchString(args[1]) && version.MatchString(args[2]) && display.MatchString(args[3]) && len(args[4]) <= 4096 && !strings.ContainsAny(args[4], "\x00\r\n") && (args[4] == "" || filepath.IsAbs(args[4]))
 }
 
+func mediaActivationRequest(args []string) bool {
+	if len(args) != 5 || args[0] != "global-media-activate" {
+		return false
+	}
+	version := regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$`)
+	for _, v := range args[1:] {
+		if len(v) > 32 || !version.MatchString(v) {
+			return false
+		}
+	}
+	return true
+}
+
 // Admin is the only privileged entrypoint; it never accepts arbitrary commands or repositories.
 func Admin(args []string) error {
 	if os.Geteuid() != 0 {
 		return errors.New("administrator authorization required")
+	}
+	if mediaActivationRequest(args) || (len(args) == 1 && args[0] == "global-media-restore") {
+		if mediaActivationRequest(args) && !rootSupported() {
+			return errors.New("unsupported system")
+		}
+		uid, err := strconv.ParseUint(os.Getenv("PKEXEC_UID"), 10, 32)
+		if err != nil || uid == 0 {
+			return errors.New("administrator authorization required")
+		}
+		unlock, err := recoveryLock()
+		if err != nil {
+			return err
+		}
+		defer unlock()
+		action := []string{"restore"}
+		if mediaActivationRequest(args) {
+			action = append([]string{"activate"}, args[1:]...)
+		}
+		c := exec.Command("/usr/lib/intel-graphics-assistant/global-media", action...)
+		c.Env = append(systemEnv(), "PKEXEC_UID="+strconv.FormatUint(uid, 10))
+		c.Dir = "/"
+		c.Stdout, c.Stderr = os.Stderr, os.Stderr
+		return c.Run()
 	}
 	if globalActivationRequest(args) {
 		if !rootSupported() {
@@ -633,6 +669,9 @@ func Admin(args []string) error {
 			return errors.New("DPKG requires repair")
 		}
 		args := []string{"--no-remove", "--no-install-recommends", "--assume-yes", "-o", "APT::Get::AllowUnauthenticated=false", "install", "build-essential", "git", "ca-certificates", "cmake", "meson", "ninja-build", "pkg-config", "libdrm-dev", "libx11-dev", "libxext-dev", "libxfixes-dev", "libwayland-dev", "libxcb1-dev", "libxcb-dri3-dev", "libxcb-dri2-0-dev", "libxcb-present-dev", "libxcb-xfixes0-dev", "libgl-dev", "libegl-dev"}
+		if !graphics {
+			args = append(args, "ffmpeg", "vainfo", "libx11-xcb-dev")
+		}
 		if graphics {
 			args = append(args, "python3-mako", "python3-yaml", "python3-packaging", "python3-ply", "bison", "flex", "libexpat1-dev", "libzstd-dev", "zlib1g-dev", "libelf-dev", "libx11-xcb-dev", "libxshmfence-dev", "libxxf86vm-dev", "libxcb-glx0-dev", "libxcb-randr0-dev", "libxcb-shm0-dev", "libxcb-sync-dev", "libxcb-keysyms1-dev", "libxcb-xkb-dev", "libxrandr-dev", "libxrender-dev", "libxkbcommon-dev", "wayland-protocols", "libglvnd-dev", "spirv-tools", "spirv-headers", "mesa-utils", "vulkan-tools", "glslang-tools")
 			// Wayland's EGL backend headers are packaged separately on Debian derivatives.

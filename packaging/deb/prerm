@@ -1,6 +1,10 @@
 #!/bin/sh
 set -e
+if [ "$1" = remove ] && [ -f /etc/ld.so.conf.d/01-intel-graphics-assistant-media.conf ]; then
+    /usr/lib/intel-graphics-assistant/global-media restore
+fi
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    systemctl disable --now intel-graphics-media-recovery.service || true
     if [ -f /etc/ld.so.conf.d/00-intel-graphics-assistant-global.conf ]; then
         /usr/lib/intel-graphics-assistant/global-graphics restore
     fi

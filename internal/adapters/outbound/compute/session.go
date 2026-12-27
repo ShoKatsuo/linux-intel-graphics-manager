@@ -41,7 +41,7 @@ func sessionAction(args []string) bool {
 	case 4:
 		return args[0] == "apply"
 	case 5:
-		return globalActivationRequest(args)
+		return globalActivationRequest(args) || mediaActivationRequest(args)
 	default:
 		return false
 	}

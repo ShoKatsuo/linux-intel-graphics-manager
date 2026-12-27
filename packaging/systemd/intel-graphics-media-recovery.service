@@ -1,0 +1,12 @@
+[Unit]
+Description=Intel Graphics Assistant interrupted media activation recovery
+After=local-fs.target
+Before=display-manager.service graphical.target
+ConditionPathExists=/var/lib/intel-graphics-media-global/pending
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/intel-graphics-assistant/global-media recover
+
+[Install]
+WantedBy=graphical.target

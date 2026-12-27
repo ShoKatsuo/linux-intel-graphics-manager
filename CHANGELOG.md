@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.4
+
+### Added
+
+- Native multimedia integration pilot built from official tagged Media Driver, LibVA, GmmLib and LibVA Utils sources, with pre/post-activation codec tests and interrupted-activation recovery.
+- Per-device native-first VA-API and hardware video diagnostics with separate local fallback results.
+
+### Changed
+
+- Removed application-specific render repair from the automatic driver installation path; existing application bridges are preserved.
+- Report detected GPU names and codec capabilities rather than reference-board assumptions in general diagnostics.
+
+### Fixed
+
+- Prevented a successful local multimedia profile from hiding native VA-API initialization failures.
+
+### Notes
+
+- Native installation remains limited to the validated platform policy; application-specific testing remains optional.
+- Native media activation is a pilot; physical GPU validation and broad distribution support remain pending.
+- Distribution libraries and historical DEB/checksum assets are preserved.
+
 ## 0.6.3
 
 ### Added

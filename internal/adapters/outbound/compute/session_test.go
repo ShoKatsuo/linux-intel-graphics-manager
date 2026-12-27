@@ -125,3 +125,19 @@ func TestGlobalActivationSessionAllowlist(t *testing.T) {
 		}
 	}
 }
+
+func TestMediaActivationOnlyAcceptsNumericVersions(t *testing.T) {
+	if !sessionAction([]string{"global-media-activate", "26.3.5", "2.24.0", "22.10.2", "2.24.0"}) {
+		t.Fatal("valid media operation rejected")
+	}
+	for _, args := range [][]string{
+		{"global-media-activate", "master", "2.24.0", "22.10.2", "2.24.0"},
+		{"global-media-activate", "26.3.5", "/tmp/evil", "22.10.2", "2.24.0"},
+		{"global-media-activate", "26.3.5", "2.24.0", "22.10.2"},
+		{"global-media-activate", "26.3.5", "2.24.0", "22.10.2", "2.24.0", "extra"},
+	} {
+		if sessionAction(args) {
+			t.Fatalf("accepted invalid args %v", args)
+		}
+	}
+}

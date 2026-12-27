@@ -27,7 +27,7 @@ function buttons() {
     show('next', stage === 0 || stage === 1);
     const phase = report.Maintenance?.Phase || '';
     const restartMaintenance = ['restart-open','restart-close'].includes(phase);
-    show('reboot', restartMaintenance || (stage === 3 && Object.entries(report.Results || {}).some(([name, value]) => name !== 'Graphics Software' && name !== 'Integración Linglong (oneAPI)' && (value.startsWith('Completado')))));
+    show('reboot', restartMaintenance || (stage === 3 && Object.entries(report.Results || {}).some(([name, value]) => name !== 'Graphics Software' && (value.startsWith('Completado')))));
     show('restartHint', stage === 3 && !$('reboot').classList.contains('hidden'));
     show('reviewFinish', stage === 3 && !restartMaintenance && Boolean(report.Error || Object.values(report.Results || {}).some(v => /^(Conservado|Omitido|Detenido):/.test(v))));
     show('retryAuth', (stage === 0 || stage === 1) && !report.AdminAuthorized && !busy);
@@ -107,8 +107,7 @@ function installedVersion(name, report) {
         case 'Firmware y microcódigo Intel':return ['intel-microcode','firmware-intel-graphics','linux-firmware'].filter(k=>p[k]).map(k=>p[k]).join(' / ');
         case 'Graphics Driver (Mesa / Vulkan)':return [p.Mesa,p['Vulkan Loader'],p['Mesa local']].filter(Boolean).join(' / ');
         case 'Intel Compute Runtime':return p['Compute sistema']||'';
-        case 'Integración Linglong (oneAPI)':return 'oneAPI · Linglong';
-        case 'Intel Media Driver':return [p['Media sistema'],p['Media local'] !== 'No detectado' ? p['Media local'] : ''].filter(Boolean).join(' / ');
+        case 'Intel Media Driver':return [p['Integración multimedia nativa'],p['Media sistema'],p['Media local'] !== 'No detectado' ? p['Media local'] : ''].filter(Boolean).join(' / ');
         case 'Graphics Software':return report.PackageVersion||'';
         default:return '';
     }
@@ -116,7 +115,7 @@ function installedVersion(name, report) {
 function results(id, value) {
     const container = $(id);
     container.replaceChildren();
-    const order=['Firmware y microcódigo Intel','Graphics Driver (Mesa / Vulkan)','Intel Compute Runtime','Integración Linglong (oneAPI)','Intel Media Driver','Graphics Software'];
+    const order=['Firmware y microcódigo Intel','Graphics Driver (Mesa / Vulkan)','Intel Compute Runtime','Intel Media Driver','Graphics Software'];
     const entries=Object.entries(value.Results||{}).sort(([a],[b])=>(order.includes(a)?order.indexOf(a):order.length)-(order.includes(b)?order.indexOf(b):order.length));
     for (const [name, status] of entries) {
         const [kind, title, message, icon] = resultState(status);

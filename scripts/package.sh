@@ -38,6 +38,8 @@ install -D -m 0644 packaging/systemd/intel-graphics-telemetry.service "$ROOT/usr
 for unit in intel-graphics-integration.service intel-graphics-integration.timer; do
     install -D -m 0644 "packaging/systemd/$unit" "$ROOT/usr/lib/systemd/system/$unit"
 done
+install -D -m 0755 packaging/global/global-media "$ROOT/usr/lib/intel-graphics-assistant/global-media"
+install -D -m 0644 packaging/systemd/intel-graphics-media-recovery.service "$ROOT/usr/lib/systemd/system/intel-graphics-media-recovery.service"
 install -D -m 0755 packaging/global/global-graphics "$ROOT/usr/lib/intel-graphics-assistant/global-graphics"
 install -D -m 0644 packaging/systemd/intel-graphics-global-recovery.service "$ROOT/usr/lib/systemd/system/intel-graphics-global-recovery.service"
 install -D -m 0755 "$WORK/compute-probe" "$ROOT/usr/lib/intel-graphics-assistant/compute-probe"

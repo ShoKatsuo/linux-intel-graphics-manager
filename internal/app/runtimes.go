@@ -63,23 +63,28 @@ func (m *Application) mediaTest() error {
 			return errf("No se pudo validar %s", g.Name)
 		}
 		if g.ID == "0xe20b" && !arcMediaProfilesOK(o) {
-			return errors.New("El controlador multimedia no anuncia todos los perfiles H.264, HEVC y AV1 esperados en la B580; no se acepta una regresión de capacidades.")
+			return errors.New("El controlador multimedia no anuncia todos los perfiles H.264, HEVC y AV1 esperados en la GPU seleccionada; no se acepta una regresión de capacidades.")
 		}
 	}
 	return os.WriteFile(media+"/.validated", []byte("validated\n"), 0600)
 }
 func (m *Application) nativeMediaOK() bool {
-	g, ok := arc()
-	if !ok {
+	tool, err := exec.LookPath("vainfo")
+	if err != nil {
 		return false
 	}
-	tool, e := exec.LookPath("vainfo")
-	if e != nil {
+	gs := gpus()
+	if len(gs) == 0 {
 		return false
 	}
-	o, e := capture("", append(baseEnv(), "LIBVA_DRIVER_NAME=iHD"), tool, "--display", "drm", "--device", g.Node)
-	m.log(o)
-	return e == nil && arcMediaProfilesOK(o)
+	for _, g := range gs {
+		out, e := capture("", baseEnv(), tool, "--display", "drm", "--device", g.Node)
+		m.log(out)
+		if e != nil || !strings.Contains(out, "VAEntrypointVLD") {
+			return false
+		}
+	}
+	return true
 }
 func arcMediaProfilesOK(output string) bool {
 	profiles := map[string]map[string]bool{}
