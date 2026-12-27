@@ -15,6 +15,8 @@ type HealthCheck struct {
 	Name, State, Detail, Evidence string
 	Millis                        int64
 	Subchecks                     []HealthCheck `json:",omitempty"`
+	Application                   bool          `json:",omitempty"`
+	Category, Runtime, Icon       string
 }
 type HealthReport struct {
 	Action, CheckedAt string

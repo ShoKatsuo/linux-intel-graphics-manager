@@ -211,3 +211,12 @@ func TestManagerHealthAndRecoveryPresentation(t *testing.T) {
 		}
 	}
 }
+
+func TestApplicationFiltersAndMotionPreferences(t *testing.T) {
+	p := Page("manager", "test")
+	for _, want := range []string{`id="animations"`, `reduceMotion`, `data-reduced-motion`, `prefers-reduced-motion:reduce`, `app-results-toolbar`, `function renderAppResults`, `Entornos y procesos observados`} {
+		if !strings.Contains(p, want) {
+			t.Fatal(want)
+		}
+	}
+}

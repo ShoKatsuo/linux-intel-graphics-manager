@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.5
+
+### Added
+
+- Isolated native Chromium-family WebGL 2 pixel verification and Intel renderer identification.
+- Native mpv hardware decoding check with a temporary H.264 sample and frame output verification.
+- Application search, status and category filters, expandable results, and local PNG icons with category fallbacks.
+- Observed native GPU access distinguished from a successful functional test.
+- Optional interface animations with a persistent reduced-motion preference.
+
+### Changed
+
+- Separate application results from runtime and process inventory in Assistance.
+- Keep diagnostic logs and existing graphics drivers, recovery mechanisms, DEB artifacts and versioned checksums unchanged.
+
+### Fixed
+
+- Exclude runtime inventory information from application result counts.
+
+### Notes
+
+- New browser and player probes cover supported native installations; other formats remain unverified unless an existing probe is available.
+- Hardware and graphical interface validation remains necessary on Linux systems.
+
 ## 0.6.4
 
 ### Added

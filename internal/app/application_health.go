@@ -26,11 +26,11 @@ var graphicsApps = []graphicsApp{
 	{"OBS Studio", []string{"obs"}, []string{"com.obsproject.Studio"}, []string{"com.obsproject.Studio"}, []string{"obs-studio"}, ""},
 	{"Kdenlive", []string{"kdenlive"}, []string{"org.kde.kdenlive"}, []string{"org.kde.kdenlive"}, []string{"kdenlive"}, ""},
 	{"VLC", []string{"vlc"}, []string{"org.videolan.VLC"}, []string{"org.videolan.VLC"}, []string{"vlc"}, ""},
-	{"mpv", []string{"mpv"}, []string{"io.mpv.Mpv"}, []string{"io.mpv.Mpv"}, []string{"mpv"}, ""},
+	{"mpv", []string{"mpv"}, []string{"io.mpv.Mpv"}, []string{"io.mpv.Mpv"}, []string{"mpv"}, "mpv"},
 	{"Steam", []string{"steam"}, []string{"com.valvesoftware.Steam"}, []string{"com.valvesoftware.Steam"}, []string{"steam"}, ""},
 	{"Firefox", []string{"firefox", "firefox-esr"}, []string{"org.mozilla.firefox", "org.mozilla.Firefox", "com.mozilla.firefox"}, []string{"org.mozilla.firefox"}, []string{"firefox"}, ""},
-	{"Chromium", []string{"chromium", "chromium-browser"}, []string{"org.chromium.Chromium"}, []string{"org.chromium.Chromium"}, []string{"chromium"}, ""},
-	{"Google Chrome", []string{"google-chrome", "google-chrome-stable"}, []string{"cn.google.chrome", "com.google.Chrome"}, []string{"com.google.Chrome"}, nil, ""},
+	{"Chromium", []string{"chromium", "chromium-browser"}, []string{"org.chromium.Chromium"}, []string{"org.chromium.Chromium"}, []string{"chromium"}, "chromium"},
+	{"Google Chrome", []string{"google-chrome", "google-chrome-stable"}, []string{"cn.google.chrome", "com.google.Chrome"}, []string{"com.google.Chrome"}, nil, "chromium"},
 	{"Godot", []string{"godot", "godot4", "godot3"}, []string{"org.godotengine.Godot"}, []string{"org.godotengine.Godot"}, []string{"godot-4", "godot"}, ""},
 	{"Krita", []string{"krita"}, []string{"org.kde.krita"}, []string{"org.kde.krita"}, []string{"krita"}, ""},
 	{"GIMP", []string{"gimp"}, []string{"org.gimp.GIMP"}, []string{"org.gimp.GIMP"}, []string{"gimp"}, ""},
@@ -310,26 +310,41 @@ func (m *Application) healthCompatibility() {
 		})
 	}
 	observed := observedGraphicsProcesses()
+	nativeObserved := observedNativeExecutables()
 	for _, a := range apps {
 		a := a
 		m.healthStep(fmt.Sprintf("%s · %s", a.app.name, a.runtime), func() HealthCheck {
-			switch a.app.probe {
-			case "blender":
-				return m.healthBlenderApp(a)
-			case "ffmpeg":
-				native := m.healthFFmpegApp(a)
-				if native.State == healthFail {
-					if dir, _ := currentSourceMedia(); dir != "" {
-						if g, ok := accessibleMediaGPU(); ok {
-							m.log("FFmpeg: comprobación alternativa con el perfil multimedia local")
-							local := m.healthFFmpegScope(a.id, g.Node, mediaSourceEnv(dir), "Perfil local")
-							return combineFFmpegChecks(native, &local)
+			result := func() HealthCheck {
+				switch a.app.probe {
+				case "blender":
+					return m.healthBlenderApp(a)
+				case "chromium":
+					return m.healthChromiumApp(a)
+				case "mpv":
+					return m.healthMPVApp(a)
+				case "ffmpeg":
+					native := m.healthFFmpegApp(a)
+					if native.State == healthFail {
+						if dir, _ := currentSourceMedia(); dir != "" {
+							if g, ok := accessibleMediaGPU(); ok {
+								m.log("FFmpeg: comprobación alternativa con el perfil multimedia local")
+								local := m.healthFFmpegScope(a.id, g.Node, mediaSourceEnv(dir), "Perfil local")
+								return combineFFmpegChecks(native, &local)
+							}
 						}
 					}
+					return combineFFmpegChecks(native, nil)
 				}
-				return combineFFmpegChecks(native, nil)
+				return healthResult(healthSkip, "Aplicación candidata a usar la GPU. No hay una prueba funcional automatizada para ella.", "")
+			}()
+			if result.State == healthSkip && observedNativeApp(a, nativeObserved) {
+				result = healthResult(healthInfo, "Se observó acceso a la GPU por esta aplicación. No se comprobó el renderizado.", "DRM")
 			}
-			return healthResult(healthSkip, "Aplicación candidata a usar la GPU. No hay una prueba funcional automatizada para ella.", "")
+			result.Application = true
+			result.Category = appCategory(a, desktops)
+			result.Runtime = appDisplayRuntime(a, desktops)
+			result.Icon = appIcon(a, desktops)
+			return result
 		})
 	}
 	// Process access is separate from installation and functional results. It can

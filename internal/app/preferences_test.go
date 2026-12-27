@@ -12,7 +12,7 @@ func TestPreferencesRoundTrip(t *testing.T) {
 	if got := loadPreferences(dir); !reflect.DeepEqual(got, preferences{Language: "auto", Theme: "auto"}) {
 		t.Fatal(got)
 	}
-	desired := preferences{Language: "qu", Theme: "light", HideMenu: 4, Tray: true, MuteNotifications: true, UpdateMode: "manual"}
+	desired := preferences{Language: "qu", Theme: "light", HideMenu: 4, ReduceMotion: true, Tray: true, MuteNotifications: true, UpdateMode: "manual"}
 	if err := savePreferences(dir, desired); err != nil {
 		t.Fatal(err)
 	}

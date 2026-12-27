@@ -66,8 +66,11 @@ func TestDesktopDiscoveryAcrossEnvironments(t *testing.T) {
 	if results["Blender/Linglong"].app.probe != "blender" {
 		t.Fatal("existing approved probe lost")
 	}
+	if results["Google Chrome/Sistema"].app.probe != "chromium" {
+		t.Fatal("registered browser probe lost")
+	}
 	for k, a := range results {
-		if k != "Blender/Linglong" && a.app.probe != "" {
+		if k != "Blender/Linglong" && k != "Google Chrome/Sistema" && a.app.probe != "" {
 			t.Fatalf("desktop metadata granted a probe: %s", k)
 		}
 	}

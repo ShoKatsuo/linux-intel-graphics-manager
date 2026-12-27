@@ -21,6 +21,7 @@ type preferences struct {
 	Language          string         `json:"language"`
 	Theme             string         `json:"theme"`
 	HideMenu          uint8          `json:"hideMenu"`
+	ReduceMotion      bool           `json:"reduceMotion"`
 	Tray              bool           `json:"tray"`
 	MuteNotifications bool           `json:"muteNotifications"`
 	UpdateMode        string         `json:"updateMode"`

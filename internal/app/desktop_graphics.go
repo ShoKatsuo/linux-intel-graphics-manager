@@ -15,7 +15,7 @@ import (
 type graphicsDesktopRoot struct{ dir, runtime string }
 type graphicsDesktop struct {
 	id, name, runtime, packageID, executable string
-	tryExec                                  string
+	tryExec, icon                            string
 	categories                               []string
 }
 
@@ -197,7 +197,7 @@ func parseGraphicsDesktop(r io.Reader, id, runtime string) (graphicsDesktop, boo
 	if runtime != "Sistema" && pkg == "" {
 		pkg = strings.TrimSuffix(id, ".desktop")
 	}
-	return graphicsDesktop{id: id, name: fields["Name"], runtime: runtime, packageID: pkg, executable: cmd, tryExec: fields["TryExec"], categories: strings.Split(fields["Categories"], ";")}, true, false
+	return graphicsDesktop{id: id, name: fields["Name"], runtime: runtime, packageID: pkg, executable: cmd, tryExec: fields["TryExec"], icon: fields["Icon"], categories: strings.Split(fields["Categories"], ";")}, true, false
 }
 func scanGraphicsDesktops(roots []graphicsDesktopRoot) []graphicsDesktop {
 	var out []graphicsDesktop
