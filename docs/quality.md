@@ -41,3 +41,12 @@ Abrir `http://127.0.0.1:9000` desde el host o mediante túnel SSH autorizado; ca
 Fuentes: https://docs.sonarsource.com/sonarqube-community-build/server-installation/pre-installation/linux y https://hub.docker.com/_/sonarqube.
 
 Consultar `validation.md` para conocer las comprobaciones realizadas. Fijar digests de imágenes una vez validados.
+
+### Tag-driven release preparation
+
+A pushed version tag (`vX.Y.Z`) triggers `.github/workflows/release.yml`. The
+workflow checks VERSION and the matching CHANGELOG.md section (Added, Changed,
+Fixed, Notes), runs the existing Docker build, checks DEB metadata and SHA256SUMS,
+and creates a GitHub release draft. It does not overwrite existing releases or
+publish publicly; the existing artifact review gate still applies. Review the
+exact draft assets before publishing. No personal token is required.

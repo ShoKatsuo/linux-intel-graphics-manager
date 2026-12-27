@@ -135,3 +135,31 @@ func TestToolboxDiscoveryWithoutDesktopEntry(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestVersionedToolboxLauncherDeduplicated(t *testing.T) {
+	d := graphicsDesktop{id: "jetbrains-studio-version.desktop", name: "Android Studio Quail 4 2026.1.4 Patch 1", runtime: "Sistema", executable: "studio", categories: []string{"IDE"}}
+	tb := graphicsDesktop{id: "toolbox:AI", name: "Android Studio", runtime: "Sistema", categories: []string{"IDE"}}
+	for _, ds := range [][]graphicsDesktop{{d, tb}, {tb, d}} {
+		got := mergeGraphicsDesktops(nil, ds)
+		if len(got) != 1 || got[0].app.name != "Android Studio" || got[0].app.probe != "" {
+			t.Fatal(got)
+		}
+	}
+}
+
+func TestChromeAndStudioAcrossRuntimes(t *testing.T) {
+	inv := map[string]map[string]bool{"Linglong": {"cn.google.chrome": true, "cn.androidgoogle.studio": true}, "Flatpak": {"com.google.Chrome": true}}
+	apps := discoverGraphicsApps(inv, func(cmd string) (string, bool, bool) { return "", false, false })
+	apps = mergeGraphicsDesktops(apps, []graphicsDesktop{{id: "google-chrome.desktop", name: "Google Chrome", runtime: "Sistema", executable: "google-chrome-stable"}, {id: "toolbox:AI", name: "Android Studio", runtime: "Sistema", categories: []string{"IDE"}}})
+	seen := map[string]string{}
+	for _, a := range apps {
+		k := a.app.name + "/" + a.runtime
+		if _, ok := seen[k]; ok {
+			t.Fatal("duplicate", k)
+		}
+		seen[k] = a.id
+	}
+	if len(seen) != 5 || seen["Google Chrome/Linglong"] != "cn.google.chrome" || seen["Google Chrome/Flatpak"] != "com.google.Chrome" || seen["Android Studio/Linglong"] != "cn.androidgoogle.studio" || seen["Google Chrome/Sistema"] == "" || seen["Android Studio/Sistema"] == "" {
+		t.Fatal(seen)
+	}
+}

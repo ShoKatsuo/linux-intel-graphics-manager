@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.2
+
+### Added
+
+- Automatic GitHub release draft preparation from version tags, including verified DEB and SHA256SUMS assets.
+- Linglong package identifiers for Google Chrome and Android Studio.
+
+### Changed
+
+- Kept native and isolated browser installations separate in application diagnostics.
+- Used version-specific changelog sections as release notes.
+
+### Fixed
+
+- Deduplicated versioned Android Studio desktop launchers and Toolbox product metadata.
+
+### Notes
+
+- Reference configuration: Deepin 25 (x86-64) with Intel Arc B580.
+- Application detection is not a functional GPU test.
+- Native multimedia integration remains unchanged.
+- Release drafts require artifact review before public distribution.
+
 ## 0.6.1
 
 - Discover graphics application candidates from XDG desktop entries and store exports, including Toolbox and standalone installations; never execute arbitrary launchers.

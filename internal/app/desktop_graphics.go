@@ -266,6 +266,13 @@ func graphicsDesktopCandidate(d graphicsDesktop) bool {
 }
 func knownDesktopApp(d graphicsDesktop) (graphicsApp, bool) {
 	keys := []string{strings.TrimSuffix(d.id, ".desktop"), d.executable, d.packageID, d.name}
+	// Versioned Toolbox launchers describe the same product as product-info.json.
+	name := strings.ToLower(strings.TrimSpace(d.name))
+	if d.runtime == "Sistema" && (d.id == "toolbox:AI" ||
+		((name == "android studio" || strings.HasPrefix(name, "android studio ")) &&
+			(d.executable == "studio" || d.executable == "studio.sh" || d.executable == "android-studio" || strings.HasPrefix(strings.ToLower(d.id), "jetbrains-studio") || strings.HasPrefix(strings.ToLower(d.id), "jetbrains-android-studio")))) {
+		keys = append(keys, "Android Studio")
+	}
 	for _, a := range graphicsApps {
 		aliases := append([]string{a.name}, a.native...)
 		aliases = append(aliases, a.linglong...)
