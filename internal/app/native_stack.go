@@ -114,7 +114,10 @@ func (m *Application) platformCompatibility() {
 
 func (m *Application) nativeRecovery(action string) error {
 	verb := "restore"
-	message := "Restaurar el último punto de controladores. Se comprobarán las dependencias y no se eliminarán paquetes nuevos. ¿Continuar?"
+	message := "Restaurar los paquetes anteriores conservados en el último punto APT. Se comprobarán sus archivos y dependencias; no es una restauración completa del sistema. ¿Continuar?"
+	if action == "check-native-backup" {
+		return m.run("", nil, "/usr/bin/pkexec", adapter.Helper, "recovery", "inspect")
+	}
 	if action == "clean-native-backups" {
 		verb = "clean"
 		message = "Eliminar copias anteriores gestionadas por el asistente, conservando la más reciente. ¿Continuar?"

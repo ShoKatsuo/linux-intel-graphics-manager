@@ -172,7 +172,8 @@ func TestManagerNativeHardwareAndDiagnostics(t *testing.T) {
 	if strings.Contains(p, `['Versión de API D3D',`) || strings.Contains(p, `['Versión del modelo de sombreador',`) {
 		t.Fatal("Windows-only fields")
 	}
-	if strings.Contains(strings.ToLower(p), "blender") || strings.Contains(p, `data-action="oneapi"`) {
+	// Blender may appear as an optional diagnostic; never expose an app-specific launch or required oneAPI control.
+	if strings.Contains(p, `data-action="oneapi"`) || strings.Contains(p, `data-action="blender"`) {
 		t.Fatal("application-specific coupling")
 	}
 }
@@ -199,5 +200,14 @@ func TestCleanModeEnabled(t *testing.T) {
 	p := Page("installer", "test")
 	if strings.Contains(p, "$('clean').disabled=true") || !strings.Contains(p, `id="clean"`) {
 		t.Fatal("clean mode not available")
+	}
+}
+
+func TestManagerHealthAndRecoveryPresentation(t *testing.T) {
+	p := Page("manager", "test")
+	for _, want := range []string{`data-action="health-all"`, `id="healthOverview"`, `id="healthResults"`, `data-action="check-native-backup"`, `class="assist-icon"`, `function healthHeadline`, `Sin validación funcional`, `No es una copia completa del sistema.`, `Detalles técnicos`} {
+		if !strings.Contains(p, want) {
+			t.Fatal(want)
+		}
 	}
 }

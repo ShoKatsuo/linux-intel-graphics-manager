@@ -712,7 +712,7 @@ func Admin(args []string) error {
 		fmt.Print(out)
 		return e
 	}
-	if len(args) == 2 && args[0] == "recovery" && (args[1] == "restore" || args[1] == "clean") {
+	if len(args) == 2 && args[0] == "recovery" && (args[1] == "restore" || args[1] == "clean" || args[1] == "inspect") {
 		if !rootSupported() {
 			return errors.New("unsupported system")
 		}

@@ -251,6 +251,10 @@ func recoverNative(ctx context.Context, action string) error {
 	if e != nil || !aptplan.Equal(changes, expected) {
 		return errors.New("El plan de restauración afectaría otros paquetes; se conserva el sistema")
 	}
+	if action == "inspect" {
+		fmt.Printf("Copia verificada: %d paquetes anteriores; SHA-256 y simulación APT correctos. No es una instantánea completa.\n", len(expected))
+		return nil
+	}
 	manifest := filepath.Join(dir, "transaction.json")
 	b, e := json.Marshal(transaction{Changes: expected, Hashes: p.Hashes})
 	if e != nil {

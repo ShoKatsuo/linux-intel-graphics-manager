@@ -30,6 +30,7 @@ type Report struct {
 	Status, Log, Prompt, Mode                 string
 	IntegrationStatus                         string
 	Assistance                                assistanceCapabilities
+	Health                                    HealthReport
 	AdminStatus, ProtectionStatus             string
 	AdminAuthorized                           bool
 	Maintenance                               maintenance.Status
@@ -202,7 +203,7 @@ func (m *Application) preflight(r Request) error {
 	return nil
 }
 func (m *Application) do(r Request) error {
-	if product == "manager" && !in([]string{"scan", "check-updates", "open-installer", "graphics", "compute", "media", "video", "restore-media", "restore-native", "clean-native-backups", "telemetry-enable", "telemetry-disable", "compatibility", "integration-enable", "integration-disable", "linglong-compute", "linglong-compute-remove", "sync-runtimes", "global-graphics", "global-confirm", "global-restore", "launch", "open-font", "open-power", "open-display"}, r.Action) {
+	if product == "manager" && !in([]string{"scan", "check-updates", "open-installer", "graphics", "compute", "media", "video", "health-all", "check-native-backup", "restore-media", "restore-native", "clean-native-backups", "telemetry-enable", "telemetry-disable", "compatibility", "integration-enable", "integration-disable", "linglong-compute", "linglong-compute-remove", "sync-runtimes", "global-graphics", "global-confirm", "global-restore", "launch", "open-font", "open-power", "open-display"}, r.Action) {
 		return errors.New("Abre el asistente de actualizaciones independiente.")
 	}
 	if product == "installer" && !in([]string{"scan", "check-updates", "plan", "install", "reboot", "authorize", "refresh-indices"}, r.Action) {
@@ -301,10 +302,8 @@ func (m *Application) do(r Request) error {
 		return m.telemetry(true)
 	case "telemetry-disable":
 		return m.telemetry(false)
-	case "compatibility":
-		m.platformCompatibility()
-		m.logIntegration()
-		return nil
+	case "compatibility", "health-all", "graphics", "compute", "media", "video":
+		return m.runHealth(r.Action)
 	case "global-graphics", "global-confirm", "global-restore":
 		return m.globalGraphics(r.Action)
 	case "linglong-compute":
@@ -317,24 +316,10 @@ func (m *Application) do(r Request) error {
 		return m.disableIntegration()
 	case "sync-runtimes":
 		return m.syncRuntimes()
-	case "restore-native", "clean-native-backups":
+	case "restore-native", "clean-native-backups", "check-native-backup":
 		return m.nativeRecovery(r.Action)
 	case "open-installer":
 		return startInstalledWizard()
-	case "graphics":
-		return m.graphics()
-	case "compute":
-		return m.computeTest()
-	case "media":
-		if dir, v := currentSourceMedia(); dir != "" {
-			return m.verifySourceMedia(dir, v)
-		}
-		if !m.nativeMediaOK() {
-			return errors.New("El controlador multimedia nativo no ha superado la validación")
-		}
-		return nil
-	case "video":
-		return m.video()
 	case "restore-mesa":
 		return m.restore("mesa")
 	case "restore-media":
@@ -365,6 +350,9 @@ func (m *Application) start(r Request) bool {
 	m.r.Busy = true
 	m.r.LastAction = r.Action
 	m.r.Error = ""
+	if in([]string{"health-all", "graphics", "compute", "media", "video", "compatibility"}, r.Action) {
+		m.r.Health = HealthReport{Action: r.Action}
+	}
 	if r.Action == "install" {
 		m.r.Results = map[string]string{}
 	}

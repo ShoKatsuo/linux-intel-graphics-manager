@@ -108,7 +108,7 @@ function updateAssistance(c) {
     visible('integrationStatus', c.Native);
 }
 function update(r) {
-    report = r; busy = r.Busy;
+    report = r; busy = r.Busy; renderHealthOverview(r);
     text('globalGraphicsStatus', (r.Packages || {})['Integración gráfica global'] || 'Sin activación global');
     text('integrationStatus',r.IntegrationStatus||'Sin informe de vigilancia.');
     updateAssistance(r.Assistance || {});
@@ -240,6 +240,44 @@ function renderDisplays(r){const list=r.Displays||[];if(!list.some(d=>d.Name===s
 $('resetGraphics').onclick=()=>{$('frameSync').selectedIndex=0;};
 function videoPreview(){const mode=$('videoPreviewMode').value;$('videoCustom').classList.toggle('hidden',mode!=='custom');const v=mode==='custom'?Number($('videoBrightness').value)/100:Number(mode);$('videoPreview').style.filter='brightness('+v+')';}
 $('videoPreviewMode').onchange=videoPreview;$('videoBrightness').oninput=videoPreview;$('resetVideo').onclick=()=>{$('videoPreviewMode').value='1';$('videoBrightness').value='100';videoPreview();};
-function renderResult(r){const icon=$('resultIcon');icon.className='result-icon '+(r.Busy?'running':r.Error?'failure':'complete');icon.textContent=r.Busy?'':r.Error?'!':'✓';text('resultCaption',r.Busy?'Prueba en curso':r.Error?'Prueba no completada. Consulta los detalles.':'Operación finalizada. Revisa los detalles si necesitas más información.');$('dismissResult').classList.toggle('hidden',!!r.Busy);const resultState=r.Busy?'running':r.Error?'failure':'complete';if(resultState!==lastResultState){lastResultState=resultState;requestAnimationFrame(()=>{if(operationAction)$('operation').scrollIntoView({block:'nearest'});});}}
+// State is derived from actual check evidence, not command completion alone.
+function healthCounts(checks){const counts={pass:0,fail:0,skip:0,info:0,na:0};for(const c of checks||[])if(Object.prototype.hasOwnProperty.call(counts,c.State))counts[c.State]++;return counts;}
+function healthHeadline(counts){if(counts.fail)return 'Requiere atención';if(!counts.pass)return 'Sin validación funcional';if(counts.skip||counts.info)return 'Comprobación parcial';return 'Pruebas superadas';}
+const healthLabels={pass:'Correcto',fail:'Requiere atención',skip:'Sin comprobar',info:'Informativo',na:'No aplica'};
+function healthCountLine(counts){const row=tn('div','','health-counts');for(const key of ['pass','fail','skip','info','na']){const value=tn('span','','health-'+key);value.append(tn('b',String(counts[key])),document.createTextNode(' '+tr(healthLabels[key])));row.append(value);}return row;}
+let healthOverviewKey='',healthDetailKey='';
+function renderHealthOverview(r){const h=r.Health||{}, root=$('healthOverview'),checks=h.Checks||[],key=JSON.stringify([h,language]);if(key===healthOverviewKey)return;healthOverviewKey=key;root.replaceChildren();if(!checks.length){root.append(tn('b','Sin pruebas en esta sesión'),tn('small','Ejecuta una comprobación para conocer el estado real.'));return;}const counts=healthCounts(checks);root.append(tn('b',h.CheckedAt?healthHeadline(counts):'Comprobación en curso'),healthCountLine(counts));root.append(tn('small',h.Action==='health-all'?'Comprobación gráfica completa':'Última prueba individual','health-scope'));if(h.CheckedAt)root.append(tn('small',new Date(h.CheckedAt).toLocaleString()+' · '+tr('Duración total')+': '+(h.Millis/1000).toFixed(1)+' s','health-scope'));}
+function renderHealthDetails(r,active){const root=$('healthResults'),checks=active?(r.Health.Checks||[]):[],key=JSON.stringify([checks,active,language]);root.classList.toggle('hidden',!checks.length);if(key===healthDetailKey)return;healthDetailKey=key;root.replaceChildren();if(!checks.length)return;root.append(healthCountLine(healthCounts(checks)));for(const c of checks){const row=tn('div','','health-row'),mark=tn('span',({pass:'✓',fail:'!',skip:'–',info:'i',na:'–'})[c.State]||'?', 'health-mark health-'+c.State),body=tn('div','');mark.setAttribute('aria-hidden','true');body.append(tn('b',c.Name),tn('small',c.Detail));if(c.Evidence)body.append(tn('small',c.Evidence));row.append(mark,body,tn('span',healthLabels[c.State]||'Sin comprobar','health-tag health-'+c.State));root.append(row);}}
+const operationMessages={
+ 'scan':['Información actualizada','Se actualizaron los datos del equipo. No se realizó una prueba de funcionamiento.'],
+ 'check-native-backup':['Copia APT comprobada','Se verificaron los archivos anteriores y una simulación de restauración. No se modificaron los controladores.'],
+ 'restore-native':['Paquetes anteriores restaurados','Se recuperaron las versiones guardadas. Reinicia y ejecuta las pruebas gráficas para comprobar su funcionamiento.'],
+ 'clean-native-backups':['Copias gestionadas revisadas','Se conserva el último punto de recuperación APT.'],
+ 'global-restore':['Controlador de la distribución seleccionado','Reinicia o vuelve a iniciar sesión. Después comprueba los gráficos.'],
+ 'global-graphics':['Activación gráfica completada','Reinicia y confirma el arranque de prueba antes de dar por terminada la actualización.'],
+ 'global-confirm':['Arranque de prueba confirmado','Se conservó la selección global de bibliotecas.'],
+ 'restore-media':['Copia multimedia restaurada','La copia local superó su comprobación de recuperación.'],
+ 'linglong-compute':['Render de prueba completado','Blender de Linglong superó la prueba oneAPI con Embree. No se verificaron todas las aplicaciones.'],
+ 'linglong-compute-remove':['Puente retirado','Se retiró la configuración de integración gestionada.'],
+ 'sync-runtimes':['Extensiones revisadas','Se completó la operación de actualización solicitada. No se ha probado cada aplicación.'],
+ 'telemetry-enable':['Mediciones habilitadas','Se completó la configuración del servicio de medición local.'],
+ 'telemetry-disable':['Mediciones deshabilitadas','Se completó la configuración del servicio de medición local.'],
+ 'integration-enable':['Solicitud de vigilancia procesada','Consulta el estado de vigilancia para confirmar si está activa.'],
+ 'integration-disable':['Vigilancia deshabilitada','Se completó la solicitud de desactivación.'],
+ 'open-installer':['Instalador abierto','No se han actualizado los controladores todavía.'],
+ 'open-display':['Configuración solicitada','La operación no modifica automáticamente la configuración de pantalla.'],
+ 'open-font':['Configuración solicitada','La operación no modifica automáticamente la configuración del sistema.'],
+ 'open-power':['Configuración solicitada','La operación no modifica automáticamente la configuración del sistema.'],
+ 'launch':['Aplicación iniciada','No se ha verificado su aceleración gráfica.']};
+function renderResult(r){
+ const action=r.LastAction||operationAction,h=r.Health||{},active=h.Action===action&&['health-all','graphics','compute','media','video','compatibility'].includes(action), counts=healthCounts(active?h.Checks:[]), icon=$('resultIcon');
+ let type='neutral',title='Operación completada',caption='La operación terminó. No equivale a una prueba de funcionamiento.';
+ if(r.Busy){type='running';title=r.Status||'Comprobación en curso';caption='Puedes consultar los resultados a medida que se completan.';}
+ else if(active&&h.CheckedAt){title=healthHeadline(counts);type=counts.fail?'failure':counts.pass&&!counts.skip&&!counts.info?'complete':'neutral';caption=counts.fail?'Hay funciones que no se pudieron verificar correctamente. Consulta cada resultado.':counts.skip||counts.info?'Las pruebas disponibles se muestran abajo; otras funciones no se comprobaron.':'Las funciones comprobadas superaron sus pruebas. Las no aplicables no afectan el resultado.';}
+ else if(r.Error){const cancelled=/cancelad|omitido/i.test(r.Error);type=cancelled?'neutral':'failure';title=cancelled?'Operación cancelada':'Requiere atención';caption=action==='check-native-backup'?'No se confirmó una copia restaurable. No se han cambiado los controladores.':'No se pudo completar la operación solicitada. Consulta los detalles técnicos si necesitas ayuda.';}
+ else if(action==='check-updates'){title=updateSummary(r);caption='La consulta de versiones no es una prueba de funcionamiento ni de compatibilidad de instalación.';}
+ else if(operationMessages[action]){[title,caption]=operationMessages[action];type=action==='check-native-backup'||action==='linglong-compute'?'complete':'neutral';}
+ icon.className='result-icon '+type;icon.textContent=type==='running'?'':type==='failure'?'!':type==='complete'?'✓':'i';text('status',title);text('resultCaption',caption);renderHealthDetails(r,active);$('dismissResult').classList.toggle('hidden',!!r.Busy);const resultState=type+action;if(resultState!==lastResultState){lastResultState=resultState;requestAnimationFrame(()=>{if(operationAction)$('operation').scrollIntoView({block:'nearest'});});}
+}
 $('dismissResult').onclick=()=>{operationAction='';showOperation();};
 init();

@@ -61,7 +61,7 @@ func (m *Application) globalGraphics(action string) error {
 		}
 		args = append(args, "confirm")
 	case "global-restore":
-		if !m.ask("Restaurar las bibliotecas gráficas originales sin cambiar tus controladores de cómputo o perfiles locales. Después reinicia o cierra sesión. ¿Continuar?") {
+		if !m.ask("Volver a las bibliotecas de la distribución retirando la selección global del asistente. No se restauran archivos desde una copia ni se cambian los controladores de cómputo. Después reinicia o cierra sesión. ¿Continuar?") {
 			return errComponentSkipped
 		}
 		args = append(args, "restore")

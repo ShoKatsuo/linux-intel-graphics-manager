@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-alpha.30
+
+- Add evidence-based graphical health checks with per-function outcomes, native context detection, hardware video samples and the existing Blender oneAPI/RTAS probe.
+- Redesign Assistance with responsive icon cards and readable summaries; retain technical logs separately.
+- Distinguish package recovery archives from native-library selection; add an authorized, non-installing recovery verification.
+
 ## 0.5.0-alpha.29
 
 - Preserve all published DEB packages; retain only managed temporary builds, profiles and logs.
