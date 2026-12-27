@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Separate graphics health from application compatibility; no external application is required by the general health check.
+- Discover known native, Linglong, Flatpak and Snap graphics applications; run supported application-specific probes and distinguish inventory from functional validation.
+- Generate the current release SHA256SUMS without deleting previously generated DEB packages.
+
 ## 0.5.0-alpha.30
 
 - Add evidence-based graphical health checks with per-function outcomes, native context detection, hardware video samples and the existing Blender oneAPI/RTAS probe.

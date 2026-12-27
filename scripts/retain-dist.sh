@@ -14,10 +14,7 @@ valid(){
 }
 valid "$current" || { echo 'Paquete nuevo inválido; dist se conserva.' >&2; exit 1; }
 # The published packages are user-owned deliverables, not build cache.
-# Recompute checksums for every verified project package, without removing anything.
+# Publish a checksum for the current release only, without removing anything.
 tmp=$(mktemp .SHA256SUMS.XXXXXXXX); trap 'rm -f -- "$tmp"' EXIT
-for f in intel-graphics-assistant_*_amd64.deb; do
-    valid "$f" || continue
-    sha256sum "$f" >> "$tmp"
-done
+sha256sum "$current" > "$tmp"
 chmod 0644 "$tmp"; mv -f -- "$tmp" SHA256SUMS

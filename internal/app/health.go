@@ -264,49 +264,16 @@ func (m *Application) healthVideo() {
 		})
 	}
 }
-func (m *Application) healthCompatibility() {
-	for _, p := range []struct {
-		name, tool string
-		args       []string
-	}{{"Linglong", "ll-cli", []string{"list"}}, {"Flatpak", "flatpak", []string{"--gl-drivers"}}, {"Snap", "snap", []string{"connections"}}} {
-		p := p
-		if !has(p.tool) {
-			continue
-		}
-		m.healthStep(p.name, func() HealthCheck {
-			_, e := m.healthCommand(baseEnv(), p.tool, p.args...)
-			if e != nil {
-				return healthResult(healthFail, "No se pudo consultar el entorno de aplicaciones.", "")
-			}
-			return healthResult(healthInfo, "Entorno detectado. No se comprobó la aceleración de todas sus aplicaciones.", "")
-		})
-	}
-	if has("ll-cli") {
-		m.healthStep("Blender · oneAPI / RTAS", func() HealthCheck {
-			if _, ok := arc(); !ok {
-				return healthResult(healthSkip, "Esta prueba de render está validada únicamente para Arc B580.", "")
-			}
-			list, e := m.healthCommand(baseEnv(), "ll-cli", "list")
-			if e != nil {
-				return healthResult(healthFail, "No se pudo consultar Blender de la tienda.", "")
-			}
-			if !linglongHasApp(list, linglongBlender) {
-				return healthResult(healthNA, "Blender de Linglong no está instalado.", "")
-			}
-			running, e := m.healthCommand(baseEnv(), "ll-cli", "ps")
-			if e != nil || strings.Contains(running, linglongBlender) {
-				return healthResult(healthSkip, "Cierra Blender de la tienda para realizar esta comprobación.", "")
-			}
-			if e = m.linglongProbe(); e != nil {
-				return healthResult(healthFail, "Blender no completó el render de prueba con ray tracing.", "")
-			}
-			return healthResult(healthPass, "Blender renderizó con la Arc B580 y Embree activado.", "Cycles / oneAPI / RTAS")
-		})
-	}
-	if !has("ll-cli") && !has("flatpak") && !has("snap") {
-		m.healthStep("Aplicaciones aisladas", func() HealthCheck {
-			return healthResult(healthNA, "No se detectaron entornos Linglong, Flatpak ni Snap.", "")
-		})
+
+// Application compatibility is never implicitly triggered by the general check.
+func healthPlan(action string) []string {
+	switch action {
+	case "health-all":
+		return []string{"graphics", "compute", "media", "video"}
+	case "graphics", "compute", "media", "video", "compatibility":
+		return []string{action}
+	default:
+		return nil
 	}
 }
 func (m *Application) runHealth(action string) error {
@@ -314,24 +281,21 @@ func (m *Application) runHealth(action string) error {
 	m.mu.Lock()
 	m.r.Health = HealthReport{Action: action, Checks: []HealthCheck{}}
 	m.mu.Unlock()
-	switch action {
-	case "health-all":
-		m.healthGraphics()
-		m.healthCompute()
-		m.healthMedia()
-		m.healthVideo()
-		m.healthCompatibility()
-	case "graphics":
-		m.healthGraphics()
-	case "compute":
-		m.healthCompute()
-	case "media":
-		m.healthMedia()
-	case "video":
-		m.healthVideo()
-	case "compatibility":
-		m.healthCompatibility()
+	for _, step := range healthPlan(action) {
+		switch step {
+		case "graphics":
+			m.healthGraphics()
+		case "compute":
+			m.healthCompute()
+		case "media":
+			m.healthMedia()
+		case "video":
+			m.healthVideo()
+		case "compatibility":
+			m.healthCompatibility()
+		}
 	}
+
 	m.mu.Lock()
 	m.r.Health.CheckedAt = time.Now().Format(time.RFC3339)
 	m.r.Health.Millis = time.Since(started).Milliseconds()
