@@ -14,6 +14,8 @@ for source in internal/presentation/assets/*/*.js; do
     node --check "$source"
 done
 cc -std=c11 -Wall -Wextra -Werror -fsyntax-only packaging/compute-probe.c
+cc -std=c11 -Wall -Wextra -Werror -fsyntax-only packaging/render-probe.c
+./scripts/test-native-probes.sh
 bash -n packaging/global/global-graphics
 bash packaging/global/global-graphics self-test
 bash -n packaging/global/global-media

@@ -3,6 +3,7 @@
  * https://oneapi-src.github.io/level-zero-spec/
  * https://registry.khronos.org/OpenCL/
  */
+#define _POSIX_C_SOURCE 200809L
 #include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -21,7 +22,9 @@ typedef struct {
     char name[256];
 } device_properties;
 
-static int level_zero(void) {
+#include "level-zero-workload.h"
+
+static int level_zero(int functional) {
     void *lib = dlopen("libze_loader.so.1", RTLD_NOW | RTLD_LOCAL);
     if (!lib) { fprintf(stderr, "Level Zero: %s\n", dlerror()); return 0; }
     uint32_t (*init)(uint32_t) = dlsym(lib, "zeInit");
@@ -44,6 +47,7 @@ static int level_zero(void) {
             device_properties p = { .stype = 3 };
             if (properties(gs[j], &p) || p.type != 1 || p.vendor != 0x8086) continue;
             printf("LEVEL_ZERO_GPU %04x:%04x API %u.%u %.*s\n", p.vendor, p.device, api >> 16, api & 0xffff, 255, p.name);
+            if (functional) (void)level_zero_memory(lib, ds[i], gs[j], &p);
             found++;
         }
     }
@@ -125,9 +129,14 @@ done:
 }
 
 int main(int argc, char **argv) {
-    if (argc > 2 || (argc == 2 && strcmp(argv[1], "--functional"))) return EXIT_FAILURE;
+    if (argc > 2 || (argc == 2 && strcmp(argv[1], "--functional") && strcmp(argv[1], "--memory"))) return EXIT_FAILURE;
+    if (argc == 2 && !strcmp(argv[1], "--memory")) {
+        int ze = level_zero(1);
+        printf("Level Zero Intel GPUs: %d; memory test completed\n", ze);
+        return ze > 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
     int functional = argc == 2;
-    int ze = level_zero(), cl = opencl(functional);
+    int ze = level_zero(0), cl = opencl(functional);
     printf("Level Zero Intel GPUs: %d; OpenCL Intel GPUs: %d\n", ze, cl);
     return ze > 0 && cl > 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

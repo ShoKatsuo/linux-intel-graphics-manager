@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.11
+
+### Added
+
+- Device-specific offscreen OpenGL drawing and pixel validation with mean and P95 draw times.
+- Bounded Level Zero device memory round-trip validation with two deterministic patterns and combined transfer throughput.
+
+### Changed
+
+- Expose the previous automatic functional verdict directly in application observation rows.
+- Keep controlled render timings separate from presented application FPS.
+
+### Notes
+
+- The memory test covers a small allocation, not the entire VRAM or a Level Zero compute kernel.
+- Vulkan rendering benchmarks, global GPU utilization and presented FPS remain unimplemented.
+- Existing graphics drivers and release artifacts are preserved.
+
 ## 0.6.10
 
 ### Added

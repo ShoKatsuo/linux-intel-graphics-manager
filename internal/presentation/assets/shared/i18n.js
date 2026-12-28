@@ -901,3 +901,30 @@ for (const [source,target] of Object.entries({
   "Abre un dibujo de prueba y utiliza el lienzo o el renderizado.": "Open a test drawing and use the canvas or rendering.",
   "Abre la aplicación y utiliza la función gráfica que deseas comprobar.": "Open the application and use the graphics feature you want to check."
 })) translations.set(source,target);
+for (const [source,target] of Object.entries({
+  "Prueba de rendimiento 3D": "3D performance test",
+  "Dibuja y verifica 120 fotogramas OpenGL fuera de pantalla en la GPU seleccionada. Mide tiempo medio y P95; no mide los FPS de tus juegos.": "Draw and verify 120 offscreen OpenGL frames on the selected GPU. Measure mean and P95 draw times, not game FPS.",
+  "Probar GPU seleccionada": "Test selected GPU",
+  "Prueba automática: superada": "Automatic test: passed",
+  "Prueba automática: requiere atención": "Automatic test: needs attention",
+  "Prueba automática: sin validación funcional": "Automatic test: no functional validation",
+  "Pruebas automáticas superadas en esta sesión": "Automatic tests passed in this session",
+  "La prueba de dibujo no terminó correctamente. Consulta los detalles técnicos.": "The draw test did not finish correctly. See technical details.",
+  "El resultado no es inequívoco.": "The result is ambiguous.",
+  "No se pudo crear un contexto de prueba compatible en esta GPU.": "A compatible test context could not be created on this GPU.",
+  "No se recibió una medición verificable de la GPU.": "No verifiable GPU measurement was received.",
+  "La prueba utilizó renderizado por software.": "The test used software rendering.",
+  "No se obtuvo una medición temporal válida.": "No valid timing measurement was obtained.",
+  "La GPU dibujó y verificó 120 fotogramas fuera de pantalla. No es una medición de FPS de videojuegos ni de fotogramas presentados.": "The GPU drew and verified 120 offscreen frames. This does not measure game FPS or presented frames.",
+  "No hay acceso al dispositivo gráfico seleccionado.": "The selected graphics device is inaccessible.",
+  "No se encontró la GPU Intel seleccionada.": "The selected Intel GPU was not found.",
+  "Level Zero · Transferencia de memoria": "Level Zero · Memory transfer",
+  "La prueba de memoria no terminó; no se puede validar el resultado.": "The memory test did not finish; the result cannot be validated.",
+  "Se comprobaron dos patrones completos de 16 MiB tras copiar a memoria del dispositivo y devolverlos al host.": "Two complete 16 MiB patterns were verified after copying to device memory and back to the host.",
+  "No se pudo preparar la prueba de memoria.": "The memory test could not be prepared.",
+  "La transferencia no terminó o los datos recuperados no coincidieron.": "The transfer did not finish or the returned data did not match.",
+  "No se obtuvo una prueba verificable de memoria.": "No verifiable memory test result was obtained.",
+  "Una o más pruebas de transferencia de memoria fallaron.": "One or more memory transfer tests failed.",
+  "Las GPU enumeradas devolvieron correctamente los patrones de memoria de prueba. No es una comprobación de toda la VRAM ni de kernels Level Zero.": "The enumerated GPUs returned the test memory patterns correctly. This does not test all VRAM or Level Zero kernels.",
+  "Algunas GPU superaron la prueba de memoria; otras no pudieron verificarse.": "Some GPUs passed the memory test; others could not be verified."
+})) translations.set(source,target);

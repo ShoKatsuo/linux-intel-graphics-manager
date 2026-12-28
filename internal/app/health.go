@@ -195,9 +195,14 @@ func (m *Application) healthCompute() {
 	}
 	if exists(adapter.Probe) {
 		m.healthStep("OpenCL · Ejecución de kernel", func() HealthCheck {
-			out, e := isolatedProbe(adapter.Probe, "--functional")
+			out, err := isolatedProbe(adapter.Probe, "--functional")
 			m.log(out)
-			return openCLKernelResult(out, e)
+			return openCLKernelResult(out, err)
+		})
+		m.healthStep("Level Zero · Transferencia de memoria", func() HealthCheck {
+			out, err := isolatedProbe(adapter.Probe, "--memory")
+			m.log(out)
+			return levelZeroMemoryResult(out, err)
 		})
 	}
 }
@@ -340,7 +345,7 @@ func healthPlan(action string) []string {
 	switch action {
 	case "health-all":
 		return []string{"graphics", "compute", "media", "video"}
-	case "graphics", "compute", "media", "video", "compatibility", "compatibility-live":
+	case "graphics", "compute", "media", "video", "compatibility", "compatibility-live", "render-test":
 		return []string{action}
 	default:
 		return nil
@@ -355,6 +360,8 @@ func (m *Application) runHealth(action, target string) error {
 		switch step {
 		case "graphics":
 			m.healthGraphics()
+		case "render-test":
+			m.healthRender(target)
 		case "compute":
 			m.healthCompute()
 		case "media":
