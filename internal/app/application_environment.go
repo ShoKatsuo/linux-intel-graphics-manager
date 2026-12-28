@@ -75,6 +75,18 @@ func readApplicationGraphics(apps []appInstance, desktops []graphicsDesktop) map
 			}
 		}
 	}
+	// Known binary paths resolve script launchers without attributing unrelated processes.
+	for _, a := range apps {
+		for _, p := range knownApplicationBinaries(a) {
+			if real, e := filepath.EvalSymlinks(p); e == nil {
+				if old, ok := native[real]; !ok || old == applicationKey(a) {
+					native[real] = applicationKey(a)
+				} else {
+					native[real] = ""
+				}
+			}
+		}
+	}
 	// The JVM belongs to the IDE only when it is inside its discovered Toolbox tree.
 	ideRoots := map[string]string{}
 	for _, d := range desktops {
@@ -323,4 +335,45 @@ func androidGraphicsConfiguration(userHome string) HealthCheck {
 	}
 	r.Name = "Emulador Android · configuración gráfica"
 	return r
+}
+
+// Repeated adjacent snapshots retain evidence from apps that open or close
+// during the observation interval. Never infer activity from a single sample.
+func observeApplicationGraphics(apps []appInstance, desks []graphicsDesktop, duration time.Duration) map[string]appLiveGraphics {
+	result := map[string]appLiveGraphics{}
+	first := readApplicationGraphics(apps, desks)
+	start := time.Now()
+	deadline := start.Add(duration)
+	for time.Now().Before(deadline) {
+		time.Sleep(750 * time.Millisecond)
+		second := readApplicationGraphics(apps, desks)
+		mergeLiveSamples(result, first, second)
+		first = second
+	}
+	for k, v := range result {
+		v.interval = time.Since(start)
+		result[k] = v
+	}
+	return result
+}
+func mergeLiveSamples(result, first, second map[string]appLiveGraphics) {
+	for key, b := range second {
+		v := result[key]
+		v.running = v.running || b.running
+		v.access = v.access || b.access
+		if b.libraries != "" {
+			v.libraries = b.libraries
+		}
+		if a, ok := first[key]; ok {
+			for _, n := range measuredNativeActivity(a.clients, b.clients) {
+				if ^uint64(0)-v.activity.nanos >= n.nanos {
+					v.activity.nanos += n.nanos
+				}
+				if ^uint64(0)-v.activity.cycles >= n.cycles {
+					v.activity.cycles += n.cycles
+				}
+			}
+		}
+		result[key] = v
+	}
 }

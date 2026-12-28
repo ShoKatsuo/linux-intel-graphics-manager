@@ -34,7 +34,7 @@ var graphicsApps = []graphicsApp{
 	{"Godot", []string{"godot", "godot4", "godot3"}, []string{"org.godotengine.Godot"}, []string{"org.godotengine.Godot"}, []string{"godot-4", "godot"}, ""},
 	{"Krita", []string{"krita"}, []string{"org.kde.krita"}, []string{"org.kde.krita"}, []string{"krita"}, ""},
 	{"GIMP", []string{"gimp"}, []string{"org.gimp.GIMP"}, []string{"org.gimp.GIMP"}, []string{"gimp"}, ""},
-	{"Inkscape", []string{"inkscape"}, []string{"org.inkscape.Inkscape", "org.inkscape.inkscape"}, []string{"org.inkscape.Inkscape"}, []string{"inkscape"}, ""},
+	{"Inkscape", []string{"inkscape"}, []string{"org.inkscape.Inkscape", "org.inkscape.inkscape", "io.github.inkscape"}, []string{"org.inkscape.Inkscape"}, []string{"inkscape"}, "vector"},
 	{"Android Studio", []string{"android-studio", "jetbrains-studio", "jetbrains-android-studio"}, []string{"cn.androidgoogle.studio", "com.google.AndroidStudio"}, []string{"com.google.AndroidStudio"}, []string{"android-studio"}, ""},
 	{"Deepin Browser", []string{"deepin-browser", "dde-browser"}, []string{"org.deepin.browser", "com.deepin.browser"}, nil, nil, "chromium"},
 	{"ONLYOFFICE", []string{"desktopeditors", "onlyoffice-desktopeditors"}, []string{"org.onlyoffice.desktopeditors", "com.onlyoffice.desktopeditors"}, []string{"org.onlyoffice.desktopeditors"}, []string{"onlyoffice-desktopeditors"}, ""},
@@ -281,7 +281,9 @@ func combineFFmpegChecks(native HealthCheck, local *HealthCheck) HealthCheck {
 	return result
 }
 
-func (m *Application) healthCompatibility() {
+func (m *Application) healthCompatibility() { m.healthApplications(false) }
+
+func (m *Application) healthApplications(observe bool) {
 	inventory := map[string]map[string]bool{}
 	for _, r := range graphicsAppRuntimes {
 		if !has(r.tool) {
@@ -313,12 +315,35 @@ func (m *Application) healthCompatibility() {
 	nativeObserved := observedNativeExecutables()
 	activity, activityDuration := sampleNativeActivity()
 	activityPaths := desktopActivityPaths(apps, desktops)
-	live := sampleApplicationGraphics(apps, desktops)
+	var live map[string]appLiveGraphics
+	if observe {
+		m.status("Utiliza las aplicaciones durante los próximos 12 segundos.")
+		live = observeApplicationGraphics(apps, desktops, 12*time.Second)
+	} else {
+		live = sampleApplicationGraphics(apps, desktops)
+	}
 	for _, a := range apps {
 		a := a
 		m.healthStep(fmt.Sprintf("%s · %s", a.app.name, a.runtime), func() HealthCheck {
 			result := func() HealthCheck {
+				if observe {
+					return healthResult(healthSkip, "No se observó esta aplicación durante el muestreo.", "")
+				}
 				switch a.app.probe {
+				case "vector":
+					r := m.healthVectorApp(a)
+					if r.State == healthPass {
+						parent := healthResult(healthInfo, "Exportación vectorial verificada; aceleración GPU sin comprobar.", r.Evidence)
+						parent.Subchecks = []HealthCheck{r}
+						parent.Assessment = "Exportación verificada"
+						return parent
+					}
+					if r.State == healthSkip {
+						parent := m.healthApplicationEnvironment(a, inventory, live[applicationKey(a)])
+						parent.Subchecks = append(parent.Subchecks, r)
+						return parent
+					}
+					return r
 				case "blender":
 					return m.healthBlenderApp(a)
 				case "chromium":
@@ -342,14 +367,14 @@ func (m *Application) healthCompatibility() {
 				}
 				return m.healthApplicationEnvironment(a, inventory, live[applicationKey(a)])
 			}()
-			if result.State == healthSkip && observedNativeApp(a, nativeObserved) {
+			if !observe && result.State == healthSkip && observedNativeApp(a, nativeObserved) {
 				result = healthResult(healthInfo, "Se observó acceso a la GPU por esta aplicación. No se comprobó el renderizado.", "DRM")
 			}
 			n := activityForApp(a, activity)
 			if !n.active() {
 				n = observedDesktopActivity(a, activityPaths, activity)
 			}
-			if n.active() {
+			if !observe && n.active() {
 				observed := activityCheck(n, activityDuration)
 				if result.State == healthSkip {
 					result.State = healthInfo
@@ -357,7 +382,7 @@ func (m *Application) healthCompatibility() {
 				}
 				result.Subchecks = append(result.Subchecks, observed)
 			}
-			if a.app.name == "Android Studio" {
+			if !observe && a.app.name == "Android Studio" {
 				result.Subchecks = append(result.Subchecks, androidGraphicsConfiguration(home), m.healthToolboxJava(a, desktops))
 				if result.State == healthSkip {
 					for _, sub := range result.Subchecks {
@@ -369,11 +394,35 @@ func (m *Application) healthCompatibility() {
 					}
 				}
 			}
+			if !observe && a.runtime == "Sistema" {
+				binary := nativeApplicationBinary(a, desktops)
+				result.Subchecks = append(result.Subchecks, binary)
+				if result.State == healthSkip && binary.State == healthInfo {
+					result.State = healthInfo
+					result.Detail = "Se inspeccionaron las dependencias del ejecutable. La aceleración GPU sigue sin comprobar."
+					result.Assessment = "Dependencias analizadas"
+				}
+			}
 			if evidence := live[applicationKey(a)]; evidence.running {
 				result.Subchecks = append(result.Subchecks, liveApplicationCheck(evidence))
-				if result.State == healthSkip && evidence.access {
+				if result.State == healthSkip {
 					result.State = healthInfo
-					result.Detail = "Se observó acceso a la GPU durante la ejecución; no se certificó el renderizado."
+					result.Detail = "Se observó la aplicación durante su ejecución; consulta la evidencia disponible."
+				}
+			}
+			if result.State == healthInfo && result.Assessment == "" {
+				result.Assessment = "Entorno analizado"
+				if evidence := live[applicationKey(a)]; evidence.running {
+					result.Assessment = "En ejecución"
+					if evidence.access {
+						result.Assessment = "Acceso GPU observado"
+					}
+					if evidence.activity.active() {
+						result.Assessment = "Actividad GPU observada"
+					}
+				}
+				if !observe && n.active() {
+					result.Assessment = "Actividad GPU observada"
 				}
 			}
 			result.Application = true

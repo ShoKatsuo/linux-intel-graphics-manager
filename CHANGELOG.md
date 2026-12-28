@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.9
+
+### Added
+
+- Read-only ELF graphics dependency inspection for native applications, including known script-based launchers.
+- Isolated SVG-to-PNG export and pixel verification for supported Inkscape installations.
+- Optional 12-second application observation using repeated DRM counter snapshots.
+
+### Changed
+
+- Show specific application evidence labels for inspected environments, dependencies, observed GPU access and activity, and verified vector exports.
+- Keep vector export validation distinct from GPU acceleration.
+
+### Fixed
+
+- Recognize the Linglong Inkscape package identifier and known executable paths behind native launchers.
+
+### Notes
+
+- Application dependency inspection and observed activity do not constitute GPU rendering certification.
+- Existing drivers and release artifacts are preserved.
+
 ## 0.6.8
 
 ### Added

@@ -214,7 +214,7 @@ func (m *Application) driverInstallTasks(r Request) []installTask {
 	}
 }
 func (m *Application) do(r Request) error {
-	if product == "manager" && !in([]string{"scan", "check-updates", "open-installer", "graphics", "compute", "media", "video", "health-all", "check-native-backup", "restore-media", "restore-global-media", "restore-native", "clean-native-backups", "telemetry-enable", "telemetry-disable", "compatibility", "integration-enable", "integration-disable", "linglong-compute", "linglong-compute-remove", "sync-runtimes", "global-graphics", "global-confirm", "global-restore", "launch", "open-font", "open-power", "open-display"}, r.Action) {
+	if product == "manager" && !in([]string{"scan", "check-updates", "open-installer", "graphics", "compute", "media", "video", "health-all", "check-native-backup", "restore-media", "restore-global-media", "restore-native", "clean-native-backups", "telemetry-enable", "telemetry-disable", "compatibility", "compatibility-live", "integration-enable", "integration-disable", "linglong-compute", "linglong-compute-remove", "sync-runtimes", "global-graphics", "global-confirm", "global-restore", "launch", "open-font", "open-power", "open-display"}, r.Action) {
 		return errors.New("Abre el asistente de actualizaciones independiente.")
 	}
 	if product == "installer" && !in([]string{"scan", "check-updates", "plan", "install", "reboot", "authorize", "refresh-indices"}, r.Action) {
@@ -306,7 +306,7 @@ func (m *Application) do(r Request) error {
 		return m.telemetry(true)
 	case "telemetry-disable":
 		return m.telemetry(false)
-	case "compatibility", "health-all", "graphics", "compute", "media", "video":
+	case "compatibility", "compatibility-live", "health-all", "graphics", "compute", "media", "video":
 		return m.runHealth(r.Action)
 	case "global-graphics", "global-confirm", "global-restore":
 		return m.globalGraphics(r.Action)
@@ -359,7 +359,7 @@ func (m *Application) start(r Request) bool {
 	m.r.Busy = true
 	m.r.LastAction = r.Action
 	m.r.Error = ""
-	if in([]string{"health-all", "graphics", "compute", "media", "video", "compatibility"}, r.Action) {
+	if in([]string{"health-all", "graphics", "compute", "media", "video", "compatibility", "compatibility-live"}, r.Action) {
 		m.r.Health = HealthReport{Action: r.Action}
 	}
 	if r.Action == "install" {

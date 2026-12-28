@@ -55,3 +55,20 @@ func TestJavaGraphicsEvidence(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestObservationKeepsActivityAcrossSnapshots(t *testing.T) {
+	sample := func(n uint64, id string) map[string]appLiveGraphics {
+		return map[string]appLiveGraphics{"app": {running: true, access: true, clients: map[string]drmEngineSample{"client": {exe: "/bin/app\x00" + id, engines: map[string]uint64{"drm-engine-render": n}}}}}
+	}
+	out := map[string]appLiveGraphics{}
+	a, b, c := sample(100, "1"), sample(150, "1"), sample(900, "2")
+	mergeLiveSamples(out, a, b)
+	mergeLiveSamples(out, b, c)
+	if out["app"].activity.nanos != 50 || !out["app"].access {
+		t.Fatal(out)
+	}
+	mergeLiveSamples(out, c, map[string]appLiveGraphics{})
+	if out["app"].activity.nanos != 50 {
+		t.Fatal("lost evidence")
+	}
+}

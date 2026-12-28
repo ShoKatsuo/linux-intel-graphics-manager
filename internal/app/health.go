@@ -17,6 +17,7 @@ type HealthCheck struct {
 	Subchecks                     []HealthCheck `json:",omitempty"`
 	Application                   bool          `json:",omitempty"`
 	Category, Runtime, Icon       string
+	Assessment                    string `json:",omitempty"`
 }
 type HealthReport struct {
 	Action, CheckedAt string
@@ -337,7 +338,7 @@ func healthPlan(action string) []string {
 	switch action {
 	case "health-all":
 		return []string{"graphics", "compute", "media", "video"}
-	case "graphics", "compute", "media", "video", "compatibility":
+	case "graphics", "compute", "media", "video", "compatibility", "compatibility-live":
 		return []string{action}
 	default:
 		return nil
@@ -360,6 +361,8 @@ func (m *Application) runHealth(action string) error {
 			m.healthVideo()
 		case "compatibility":
 			m.healthCompatibility()
+		case "compatibility-live":
+			m.healthApplications(true)
 		}
 	}
 
