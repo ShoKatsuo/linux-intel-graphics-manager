@@ -381,3 +381,5 @@ nav button { transition:background .16s ease,color .16s ease; }
 .app-result-summary{grid-template-columns:38px minmax(0,1fr) auto 14px}.app-result-arrow{color:var(--muted);font-size:20px;text-align:center}.app-result[open] .app-result-arrow{transform:rotate(90deg)}@media(max-width:460px){.app-result-summary{grid-template-columns:34px minmax(0,1fr) 14px}.app-result-arrow{grid-column:3;grid-row:1}.app-result-summary .health-tag{grid-column:2;grid-row:2}}
 
 .app-coverage{display:flex;flex-wrap:wrap;align-items:baseline;gap:.35rem;margin:0 0 12px}.app-coverage small{flex-basis:100%;color:var(--muted)}
+
+.health-subcheck > .app-detail-body,.health-subcheck > button{grid-column:1/-1}.health-subcheck > .app-detail-body{padding:0;min-width:0}.health-subcheck > button{justify-self:start;max-width:100%;white-space:normal}

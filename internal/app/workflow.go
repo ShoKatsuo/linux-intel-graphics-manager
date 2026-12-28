@@ -23,6 +23,7 @@ var errSystemChangesDisabled = errors.New("Esta versión permite comprobar cambi
 
 type Request struct {
 	Action, Choice, Mode, Profile, App, GPU           string
+	ObservationTarget                                 string
 	Mesa, Compute, Media, InstallManager, AcceptTerms bool
 }
 type Report struct {
@@ -54,17 +55,19 @@ type Report struct {
 	ApplicationVersion, PackageVersion        string
 }
 type Application struct {
-	mu             sync.Mutex
-	r              Report
-	answer         chan bool
-	token          string
-	quit           chan struct{}
-	once           sync.Once
-	logpath        string
-	closing        bool
-	windowClosedAt time.Time
-	admin          administrativeSession
-	window         *windowController
+	mu                       sync.Mutex
+	r                        Report
+	answer                   chan bool
+	token                    string
+	quit                     chan struct{}
+	once                     sync.Once
+	logpath                  string
+	closing                  bool
+	windowClosedAt           time.Time
+	admin                    administrativeSession
+	window                   *windowController
+	lastApplicationChecks    map[string]HealthCheck
+	lastApplicationCheckedAt string
 }
 
 func (m *Application) log(s string) {
@@ -307,7 +310,7 @@ func (m *Application) do(r Request) error {
 	case "telemetry-disable":
 		return m.telemetry(false)
 	case "compatibility", "compatibility-live", "health-all", "graphics", "compute", "media", "video":
-		return m.runHealth(r.Action)
+		return m.runHealth(r.Action, r.ObservationTarget)
 	case "global-graphics", "global-confirm", "global-restore":
 		return m.globalGraphics(r.Action)
 	case "linglong-compute":

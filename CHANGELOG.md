@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.10
+
+### Added
+
+- Guided 30-second GPU observation for individual applications, with workload instructions and a visible countdown.
+- Android Emulator discovery from SDK installations, distinct from Android Studio.
+- Distinct outcomes for measured activity, comparable idle counters, access without counters, and unidentified processes.
+
+### Changed
+
+- Show automatic functional results separately from live observation; retain the latest automatic evidence within the session.
+- Use observation-specific summaries and filters instead of functional test coverage.
+
+### Fixed
+
+- Retain evidence from the initial observation sample even if the application closes before the next reading.
+
+### Notes
+
+- Observed GPU activity does not certify correct rendering; applications are not opened automatically.
+- Existing graphics drivers and release artifacts are preserved.
+
 ## 0.6.9
 
 ### Added

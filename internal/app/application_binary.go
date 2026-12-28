@@ -104,6 +104,8 @@ func knownApplicationBinaries(a appInstance) []string {
 		return nil
 	}
 	switch a.app.name {
+	case "Android Emulator":
+		return androidEmulatorBinaries(a.id)
 	case "ONLYOFFICE":
 		return []string{"/opt/onlyoffice/desktopeditors/DesktopEditors"}
 	case "Visual Studio Code":

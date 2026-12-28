@@ -281,9 +281,9 @@ func combineFFmpegChecks(native HealthCheck, local *HealthCheck) HealthCheck {
 	return result
 }
 
-func (m *Application) healthCompatibility() { m.healthApplications(false) }
+func (m *Application) healthCompatibility() { m.healthApplications(false, "") }
 
-func (m *Application) healthApplications(observe bool) {
+func (m *Application) healthApplications(observe bool, target string) {
 	inventory := map[string]map[string]bool{}
 	for _, r := range graphicsAppRuntimes {
 		if !has(r.tool) {
@@ -304,6 +304,17 @@ func (m *Application) healthApplications(observe bool) {
 	desktops := scanGraphicsDesktops(roots)
 	desktops = append(desktops, scanToolboxGraphicsApps(filepath.Join(home, ".local/share/JetBrains/Toolbox/apps"))...)
 	apps = mergeGraphicsDesktops(apps, desktops)
+	apps = append(apps, discoverAndroidEmulators(home, os.Getenv("ANDROID_HOME"), os.Getenv("ANDROID_SDK_ROOT"))...)
+	observationApps := apps
+	if observe && target != "" {
+		selected := []appInstance{}
+		for _, a := range apps {
+			if applicationID(a) == target {
+				selected = append(selected, a)
+			}
+		}
+		apps = selected
+	}
 	sort.SliceStable(apps, func(i, j int) bool { return strings.ToLower(apps[i].app.name) < strings.ToLower(apps[j].app.name) })
 	m.log(fmt.Sprintf("Desktop inventory: %d entries, %d application candidates", len(desktops), len(apps)))
 	if len(apps) == 0 {
@@ -311,14 +322,28 @@ func (m *Application) healthApplications(observe bool) {
 			return healthResult(healthNA, "No se encontraron candidatos gráficos en los entornos y lanzadores consultados.", "")
 		})
 	}
-	observed := observedGraphicsProcesses()
-	nativeObserved := observedNativeExecutables()
-	activity, activityDuration := sampleNativeActivity()
-	activityPaths := desktopActivityPaths(apps, desktops)
+	if len(apps) == 0 {
+		return
+	}
+	var observed []string
+	var nativeObserved map[string]bool
+	var activity map[string]drmActivity
+	var activityDuration time.Duration
+	var activityPaths map[string]string
+	if !observe {
+		observed = observedGraphicsProcesses()
+		nativeObserved = observedNativeExecutables()
+		activity, activityDuration = sampleNativeActivity()
+		activityPaths = desktopActivityPaths(apps, desktops)
+	}
 	var live map[string]appLiveGraphics
 	if observe {
-		m.status("Utiliza las aplicaciones durante los próximos 12 segundos.")
-		live = observeApplicationGraphics(apps, desktops, 12*time.Second)
+		m.status("Observación de GPU en curso")
+		live = observeApplicationGraphics(observationApps, desktops, 30*time.Second, func(remaining int) {
+			m.mu.Lock()
+			m.r.Health.ObservationRemaining = remaining
+			m.mu.Unlock()
+		})
 	} else {
 		live = sampleApplicationGraphics(apps, desktops)
 	}
@@ -327,7 +352,15 @@ func (m *Application) healthApplications(observe bool) {
 		m.healthStep(fmt.Sprintf("%s · %s", a.app.name, a.runtime), func() HealthCheck {
 			result := func() HealthCheck {
 				if observe {
-					return healthResult(healthSkip, "No se observó esta aplicación durante el muestreo.", "")
+					r := observationResult(live[applicationKey(a)])
+					m.mu.Lock()
+					previous, ok := m.lastApplicationChecks[applicationID(a)]
+					checkedAt := m.lastApplicationCheckedAt
+					m.mu.Unlock()
+					if ok {
+						r.Subchecks = append(r.Subchecks, previousApplicationResult(previous, checkedAt))
+					}
+					return r
 				}
 				switch a.app.probe {
 				case "vector":
@@ -403,7 +436,7 @@ func (m *Application) healthApplications(observe bool) {
 					result.Assessment = "Dependencias analizadas"
 				}
 			}
-			if evidence := live[applicationKey(a)]; evidence.running {
+			if evidence := live[applicationKey(a)]; !observe && evidence.running {
 				result.Subchecks = append(result.Subchecks, liveApplicationCheck(evidence))
 				if result.State == healthSkip {
 					result.State = healthInfo
@@ -426,7 +459,9 @@ func (m *Application) healthApplications(observe bool) {
 				}
 			}
 			result.Application = true
+			result.ApplicationID = applicationID(a)
 			result.Category = appCategory(a, desktops)
+			result.Workload = applicationWorkload(a.app.name, result.Category)
 			result.Runtime = appDisplayRuntime(a, desktops)
 			result.Icon = appIcon(a, desktops)
 			return result
@@ -434,7 +469,7 @@ func (m *Application) healthApplications(observe bool) {
 	}
 	// Process access is separate from installation and functional results. It can
 	// include the compositor, helpers and applications not in the probe registry.
-	if len(observed) > 0 {
+	if !observe && len(observed) > 0 {
 		names := observed
 		if len(names) > 24 {
 			names = names[:24]

@@ -867,3 +867,37 @@ for(const [source,target] of Object.entries({
 'WebGPU completó el cálculo, pero no se confirmó que el adaptador sea Intel.':'WebGPU completed the computation, but an Intel adapter could not be confirmed.',
 'WebGL 2 funciona, pero WebGPU produjo un resultado incorrecto.':'WebGL 2 works, but WebGPU returned an incorrect result.'
 }))translations.set(source,target);
+
+for (const [source,target] of Object.entries({
+  "Observación de GPU en curso": "GPU observation in progress",
+  "Observación de GPU finalizada": "GPU observation completed",
+  "Utiliza tus aplicaciones durante 30 segundos": "Use your apps for 30 seconds",
+  "Abre o utiliza la aplicación ahora. No se abrirá automáticamente.": "Open or use the application now. It will not open automatically.",
+  "Comprobar durante el uso": "Check during use",
+  "Observar esta aplicación (30 s)": "Observe this application (30 s)",
+  "Uso de GPU confirmado": "GPU activity confirmed",
+  "Sin actividad medida": "No activity measured",
+  "Acceso GPU, sin medición": "GPU access, no measurement",
+  "GPU no confirmada": "GPU use not confirmed",
+  "No observada": "Not observed",
+  "aplicaciones con actividad GPU medida": "applications with measured GPU activity",
+  "La observación no repite las pruebas automáticas. Los resultados anteriores se muestran por separado en los detalles.": "Observation does not repeat automatic tests. Previous results are shown separately in the details.",
+  "Se midió el uso de GPU cuando hubo contadores accesibles. No se ha ejecutado una prueba automática de renderizado.": "GPU usage was measured where counters were accessible. No automatic rendering test was run.",
+  "No se identificó un proceso de esta aplicación durante la observación. Ábrela y realiza una operación gráfica.": "No process for this app was identified during observation. Open it and perform a graphics operation.",
+  "La aplicación estaba en ejecución, pero no se pudo confirmar acceso directo a la GPU. No demuestra un fallo ni renderizado por software.": "The app was running, but direct GPU access could not be confirmed. This does not prove failure or software rendering.",
+  "Se confirmó acceso a la GPU, pero no se obtuvieron dos lecturas comparables de sus contadores.": "GPU access was confirmed, but two comparable counter readings were unavailable.",
+  "Los contadores comparables no aumentaron durante la observación. Puede estar inactiva o utilizar otra ruta gráfica.": "Comparable counters did not increase during observation. The app may be idle or use another graphics path.",
+  "Se midió actividad de motores GPU atribuida a esta aplicación. No certifica la corrección visual ni todas sus funciones.": "GPU engine activity attributable to this app was measured. It does not certify visual correctness or all functions.",
+  "Última prueba automática de esta sesión": "Last automatic test in this session",
+  "Abre el IDE y utiliza el editor o una vista previa. Para virtualización, observa Android Emulator por separado.": "Open the IDE and use the editor or a preview. For virtualization, observe Android Emulator separately.",
+  "Inicia un dispositivo virtual desde el IDE y utiliza una aplicación con animaciones o gráficos 3D.": "Start a virtual device from the IDE and use an application with animations or 3D graphics.",
+  "Utiliza una sesión remota autorizada y desplaza su contenido o reproduce una animación.": "Use an authorized remote session and scroll its content or play an animation.",
+  "Abre una presentación de prueba y reproduce las diapositivas con transiciones.": "Open a test presentation and play slides with transitions.",
+  "Abre un dibujo de prueba, desplaza el lienzo y cambia el zoom. El trazado vectorial puede utilizar la CPU.": "Open a test drawing, pan and zoom the canvas. Vector tracing may use the CPU.",
+  "Desplaza un documento o utiliza una vista previa gráfica.": "Scroll a document or use a graphical preview.",
+  "Utiliza una página con contenido gráfico o vídeo.": "Use a page with graphics or video.",
+  "Reproduce un vídeo de prueba si la aplicación admite vídeo.": "Play a test video if the application supports video.",
+  "Entra en una escena jugable y mueve la cámara o los elementos del juego.": "Enter a playable scene and move the camera or game objects.",
+  "Abre un dibujo de prueba y utiliza el lienzo o el renderizado.": "Open a test drawing and use the canvas or rendering.",
+  "Abre la aplicación y utiliza la función gráfica que deseas comprobar.": "Open the application and use the graphics feature you want to check."
+})) translations.set(source,target);

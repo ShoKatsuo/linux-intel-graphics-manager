@@ -14,11 +14,12 @@ import (
 // Application evidence is tied to an exact executable or a verified package
 // identity. Opening a DRM descriptor does not prove hardware rendering.
 type appLiveGraphics struct {
-	running, access bool
-	libraries       string
-	clients         map[string]drmEngineSample
-	activity        drmActivity
-	interval        time.Duration
+	activeEngines               map[string]bool
+	running, access, comparable bool
+	libraries                   string
+	clients                     map[string]drmEngineSample
+	activity                    drmActivity
+	interval                    time.Duration
 }
 
 func applicationKey(a appInstance) string { return a.runtime + "\x00" + a.id }
@@ -165,6 +166,7 @@ func readApplicationGraphics(apps []appInstance, desktops []graphicsDesktop) map
 		}
 		result[key] = v
 	}
+	removeSharedApplicationClients(result)
 	return result
 }
 func sampleApplicationGraphics(apps []appInstance, desks []graphicsDesktop) map[string]appLiveGraphics {
@@ -339,16 +341,24 @@ func androidGraphicsConfiguration(userHome string) HealthCheck {
 
 // Repeated adjacent snapshots retain evidence from apps that open or close
 // during the observation interval. Never infer activity from a single sample.
-func observeApplicationGraphics(apps []appInstance, desks []graphicsDesktop, duration time.Duration) map[string]appLiveGraphics {
+func observeApplicationGraphics(apps []appInstance, desks []graphicsDesktop, duration time.Duration, progress func(int)) map[string]appLiveGraphics {
 	result := map[string]appLiveGraphics{}
 	first := readApplicationGraphics(apps, desks)
 	start := time.Now()
 	deadline := start.Add(duration)
+	mergeLiveSamples(result, nil, first)
+	if progress != nil {
+		progress(int((duration + time.Second - 1) / time.Second))
+		defer progress(0)
+	}
 	for time.Now().Before(deadline) {
-		time.Sleep(750 * time.Millisecond)
+		time.Sleep(min(750*time.Millisecond, time.Until(deadline)))
 		second := readApplicationGraphics(apps, desks)
 		mergeLiveSamples(result, first, second)
 		first = second
+		if progress != nil {
+			progress(max(0, int((time.Until(deadline)+time.Second-1)/time.Second)))
+		}
 	}
 	for k, v := range result {
 		v.interval = time.Since(start)
@@ -365,6 +375,13 @@ func mergeLiveSamples(result, first, second map[string]appLiveGraphics) {
 			v.libraries = b.libraries
 		}
 		if a, ok := first[key]; ok {
+			v.comparable = v.comparable || comparableDRMClients(a.clients, b.clients)
+			if v.activeEngines == nil {
+				v.activeEngines = map[string]bool{}
+			}
+			for _, engine := range activeDRMEngines(a.clients, b.clients) {
+				v.activeEngines[engine] = true
+			}
 			for _, n := range measuredNativeActivity(a.clients, b.clients) {
 				if ^uint64(0)-v.activity.nanos >= n.nanos {
 					v.activity.nanos += n.nanos

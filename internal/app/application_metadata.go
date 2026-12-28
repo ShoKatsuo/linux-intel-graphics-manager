@@ -33,7 +33,7 @@ func appCategory(a appInstance, desks []graphicsDesktop) string {
 		return "Navegación"
 	case "Blender", "Krita", "GIMP", "Inkscape":
 		return "Gráficos"
-	case "Android Studio", "Godot":
+	case "Android Studio", "Android Emulator", "Godot":
 		return "Desarrollo"
 	case "Steam":
 		return "Juegos"

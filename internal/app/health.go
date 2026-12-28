@@ -12,17 +12,19 @@ import (
 
 // Health results describe evidence, never general PC health or a performance score.
 type HealthCheck struct {
-	Name, State, Detail, Evidence string
-	Millis                        int64
-	Subchecks                     []HealthCheck `json:",omitempty"`
-	Application                   bool          `json:",omitempty"`
-	Category, Runtime, Icon       string
-	Assessment                    string `json:",omitempty"`
+	Name, State, Detail, Evidence        string
+	Millis                               int64
+	Subchecks                            []HealthCheck `json:",omitempty"`
+	Application                          bool          `json:",omitempty"`
+	Category, Runtime, Icon              string
+	Assessment                           string `json:",omitempty"`
+	ApplicationID, Observation, Workload string `json:",omitempty"`
 }
 type HealthReport struct {
-	Action, CheckedAt string
-	Checks            []HealthCheck
-	Millis            int64
+	Action, CheckedAt    string
+	Checks               []HealthCheck
+	Millis               int64
+	ObservationRemaining int `json:",omitempty"`
 }
 
 const (
@@ -344,7 +346,7 @@ func healthPlan(action string) []string {
 		return nil
 	}
 }
-func (m *Application) runHealth(action string) error {
+func (m *Application) runHealth(action, target string) error {
 	started := time.Now()
 	m.mu.Lock()
 	m.r.Health = HealthReport{Action: action, Checks: []HealthCheck{}}
@@ -362,7 +364,7 @@ func (m *Application) runHealth(action string) error {
 		case "compatibility":
 			m.healthCompatibility()
 		case "compatibility-live":
-			m.healthApplications(true)
+			m.healthApplications(true, target)
 		}
 	}
 
@@ -370,6 +372,15 @@ func (m *Application) runHealth(action string) error {
 	m.r.Health.CheckedAt = time.Now().Format(time.RFC3339)
 	m.r.Health.Millis = time.Since(started).Milliseconds()
 	checks := append([]HealthCheck(nil), m.r.Health.Checks...)
+	if action == "compatibility" {
+		m.lastApplicationChecks = map[string]HealthCheck{}
+		for _, c := range checks {
+			if c.Application && c.ApplicationID != "" {
+				m.lastApplicationChecks[c.ApplicationID] = c
+			}
+		}
+		m.lastApplicationCheckedAt = m.r.Health.CheckedAt
+	}
 	m.mu.Unlock()
 	for _, c := range checks {
 		if c.State == healthFail {
