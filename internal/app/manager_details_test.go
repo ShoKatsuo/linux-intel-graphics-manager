@@ -21,7 +21,7 @@ func TestGPUDetails(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	g := GPU{ID: "0xe20b"}
+	g := GPU{ID: "0x1234"}
 	gpuDetails(&g, dir)
 	if g.VRAM != "12.0 GiB" || g.Kind != "Dedicados" || g.Revision != "0x04" || g.Subsystem != "0x8027" || g.Clock != nil {
 		t.Fatal(g)

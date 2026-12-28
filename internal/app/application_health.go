@@ -36,7 +36,7 @@ var graphicsApps = []graphicsApp{
 	{"GIMP", []string{"gimp"}, []string{"org.gimp.GIMP"}, []string{"org.gimp.GIMP"}, []string{"gimp"}, ""},
 	{"Inkscape", []string{"inkscape"}, []string{"org.inkscape.Inkscape", "org.inkscape.inkscape"}, []string{"org.inkscape.Inkscape"}, []string{"inkscape"}, ""},
 	{"Android Studio", []string{"android-studio", "jetbrains-studio", "jetbrains-android-studio"}, []string{"cn.androidgoogle.studio", "com.google.AndroidStudio"}, []string{"com.google.AndroidStudio"}, []string{"android-studio"}, ""},
-	{"Deepin Browser", []string{"deepin-browser", "dde-browser"}, []string{"org.deepin.browser", "com.deepin.browser"}, nil, nil, ""},
+	{"Deepin Browser", []string{"deepin-browser", "dde-browser"}, []string{"org.deepin.browser", "com.deepin.browser"}, nil, nil, "chromium"},
 	{"ONLYOFFICE", []string{"desktopeditors", "onlyoffice-desktopeditors"}, []string{"org.onlyoffice.desktopeditors", "com.onlyoffice.desktopeditors"}, []string{"org.onlyoffice.desktopeditors"}, []string{"onlyoffice-desktopeditors"}, ""},
 	{"AnyDesk", []string{"anydesk"}, []string{"com.anydesk.Anydesk", "com.anydesk.AnyDesk"}, []string{"com.anydesk.Anydesk"}, []string{"anydesk"}, ""},
 }
@@ -313,6 +313,7 @@ func (m *Application) healthCompatibility() {
 	nativeObserved := observedNativeExecutables()
 	activity, activityDuration := sampleNativeActivity()
 	activityPaths := desktopActivityPaths(apps, desktops)
+	live := sampleApplicationGraphics(apps, desktops)
 	for _, a := range apps {
 		a := a
 		m.healthStep(fmt.Sprintf("%s · %s", a.app.name, a.runtime), func() HealthCheck {
@@ -339,7 +340,7 @@ func (m *Application) healthCompatibility() {
 					}
 					return combineFFmpegChecks(native, nil)
 				}
-				return healthResult(healthSkip, "Aplicación candidata a usar la GPU. No hay una prueba funcional automatizada para ella.", "")
+				return m.healthApplicationEnvironment(a, inventory, live[applicationKey(a)])
 			}()
 			if result.State == healthSkip && observedNativeApp(a, nativeObserved) {
 				result = healthResult(healthInfo, "Se observó acceso a la GPU por esta aplicación. No se comprobó el renderizado.", "DRM")
@@ -355,6 +356,25 @@ func (m *Application) healthCompatibility() {
 					result.Detail = observed.Detail
 				}
 				result.Subchecks = append(result.Subchecks, observed)
+			}
+			if a.app.name == "Android Studio" {
+				result.Subchecks = append(result.Subchecks, androidGraphicsConfiguration(home), m.healthToolboxJava(a, desktops))
+				if result.State == healthSkip {
+					for _, sub := range result.Subchecks {
+						if sub.State == healthInfo {
+							result.State = healthInfo
+							result.Detail = "Se comprobaron aspectos del entorno del IDE; su renderizado y el del emulador aún no se han validado."
+							break
+						}
+					}
+				}
+			}
+			if evidence := live[applicationKey(a)]; evidence.running {
+				result.Subchecks = append(result.Subchecks, liveApplicationCheck(evidence))
+				if result.State == healthSkip && evidence.access {
+					result.State = healthInfo
+					result.Detail = "Se observó acceso a la GPU durante la ejecución; no se certificó el renderizado."
+				}
 			}
 			result.Application = true
 			result.Category = appCategory(a, desktops)

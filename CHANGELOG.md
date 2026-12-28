@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.6.8
+
+### Added
+
+- Chromium-family WebGL checks for registered Deepin Browser packages, including the package-local browser executable.
+- Read-only graphics environment checks inside installed Linglong and Flatpak packages.
+- Live application graphics library, DRM access, and engine activity evidence for identifiable native and isolated processes.
+- Isolated Java AWT rendering checks for Android Studio managed by Toolbox, and Android virtual device graphics configuration inspection.
+- Functional Intel OpenCL kernel dispatch and readback validation.
+- Session-scoped DRM engine estimates, energy-counter power calculation, and labelled sensor discovery.
+
+### Changed
+
+- Explain missing frame instrumentation and global memory measurements without substituting fabricated values.
+- Distinguish runtime and live process evidence from application functional validation.
+- Derive dedicated-memory information from available device data instead of model-specific labels.
+
+### Fixed
+
+- Recognize the Deepin Browser package-local launcher in the browser probe.
+- Calculate available dedicated memory when reliable total and usage readings are available.
+
+### Notes
+
+- Runtime and process evidence does not certify application rendering; optional checks depend on runtime tools and driver counters.
+- Global GPU utilization, FPS instrumentation and Level Zero kernel execution remain incomplete. Extended Xe memory measurements require authorization.
+- Existing drivers, DEB packages and versioned checksums are preserved.
+
 ## 0.6.7
 
 ### Added

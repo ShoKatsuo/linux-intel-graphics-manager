@@ -157,13 +157,14 @@ func sandboxBrowserCommand(a appInstance) (string, []string, bool) {
 	if a.app.probe == "firefox" {
 		page = firefoxProbePage
 	}
-	return tool, append(args, sandboxBrowserScript, "igm-browser", root, a.app.probe, probeDataURL(page), firefoxTestPrefs), true
+	return tool, append(args, sandboxBrowserScript, "igm-browser", root, a.app.probe, probeDataURL(page), firefoxTestPrefs, a.id), true
 }
 
 // Resolve only recognised executable names inside the registered package root.
 // The fallback is bounded and never evaluates a desktop launch command.
 const sandboxBrowserResolver = `
 case "$kind" in firefox) names='firefox firefox-esr firefox-nal firefox-bin';; chromium) names='google-chrome google-chrome-stable chromium chromium-browser chrome';; *) exit 91;; esac
+case "${package_id:-}" in org.deepin.browser|com.deepin.browser) names="browser deepin-browser dde-browser $names";; esac
 root=$(readlink -f "$root") || exit 92
 [ -d "$root" ] || { echo IGM_BROWSER_PACKAGE_ROOT_NOT_FOUND >&2; exit 92; }
 valid_browser() {
@@ -203,7 +204,7 @@ browser=$(resolve_browser) || { echo IGM_BROWSER_BINARY_NOT_FOUND >&2; exit 92; 
 `
 
 const sandboxBrowserScript = `set -eu
-root=$1; kind=$2; url=$3; prefs=$4
+root=$1; kind=$2; url=$3; prefs=$4; package_id=${5:-}
 ` + sandboxBrowserResolver + `printf 'IGM_BROWSER_EXECUTABLE=%s\n' "$browser"
 command -v timeout >/dev/null || exit 93
 dir=$(mktemp -d "${TMPDIR:-/tmp}/igm-browser.XXXXXXXX")

@@ -190,6 +190,13 @@ func (m *Application) healthCompute() {
 			return healthResult(healthPass, "La API enumera GPU Intel. No se ejecutó un kernel de cómputo.", fmt.Sprintf("%d GPU(s)", n))
 		})
 	}
+	if exists(adapter.Probe) {
+		m.healthStep("OpenCL · Ejecución de kernel", func() HealthCheck {
+			out, e := isolatedProbe(adapter.Probe, "--functional")
+			m.log(out)
+			return openCLKernelResult(out, e)
+		})
+	}
 }
 
 // Use the PCI inventory, not a reference board, for multimedia diagnostics.
@@ -367,4 +374,47 @@ func (m *Application) runHealth(action string) error {
 		}
 	}
 	return nil
+}
+
+func openCLKernelResult(out string, e error) HealthCheck {
+	if e != nil && !strings.Contains(out, "Level Zero Intel GPUs:") {
+		return healthResult(healthSkip, "La prueba no terminó dentro del límite o no pudo ejecutarse.", "")
+	}
+	pass, fail, skip := 0, 0, 0
+	var children []HealthCheck
+	for _, line := range strings.Split(out, "\n") {
+		if !strings.HasPrefix(line, "OPENCL_KERNEL ") {
+			continue
+		}
+		fields := strings.SplitN(strings.TrimPrefix(line, "OPENCL_KERNEL "), " ", 2)
+		if len(fields) != 2 {
+			continue
+		}
+		var c HealthCheck
+		switch fields[0] {
+		case "PASS":
+			pass++
+			c = healthResult(healthPass, "Se verificaron los 256 resultados del kernel.", "OpenCL")
+		case "FAIL":
+			fail++
+			c = healthResult(healthFail, "El kernel no completó los cálculos esperados.", "OpenCL")
+		case "SKIP":
+			skip++
+			c = healthResult(healthSkip, "No están disponibles las funciones requeridas.", "OpenCL")
+		default:
+			continue
+		}
+		c.Name = fields[1]
+		children = append(children, c)
+	}
+	r := healthResult(healthSkip, "No se ejecutó un kernel verificable.", "")
+	if fail > 0 {
+		r = healthResult(healthFail, "Una o más GPU no completaron el kernel de prueba.", fmt.Sprintf("%d correctas / %d con errores", pass, fail))
+	} else if pass > 0 && skip == 0 {
+		r = healthResult(healthPass, "Todas las GPU probadas completaron el kernel y devolvieron los resultados esperados.", fmt.Sprintf("%d GPU(s) · 256 valores", pass))
+	} else if pass > 0 {
+		r = healthResult(healthInfo, "Algunas GPU completaron el kernel; otras no pudieron comprobarse.", fmt.Sprintf("%d correctas / %d sin comprobar", pass, skip))
+	}
+	r.Subchecks = children
+	return r
 }

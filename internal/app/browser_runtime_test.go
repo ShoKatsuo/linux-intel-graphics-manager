@@ -104,3 +104,26 @@ func TestSandboxBrowserResolver(t *testing.T) {
 		t.Fatal(out, e)
 	}
 }
+
+func TestDeepinBrowserRuntimeResolver(t *testing.T) {
+	apps := discoverGraphicsApps(map[string]map[string]bool{"Linglong": {"org.deepin.browser": true}}, func(string) (string, bool, bool) { return "", false, false })
+	if len(apps) != 1 || apps[0].app.probe != "chromium" {
+		t.Fatal(apps)
+	}
+	_, args, ok := sandboxBrowserCommand(apps[0])
+	if !ok || args[len(args)-1] != "org.deepin.browser" {
+		t.Fatal(args)
+	}
+	root := t.TempDir()
+	if e := os.MkdirAll(filepath.Join(root, "bin"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	p := filepath.Join(root, "bin", "browser")
+	if e := os.WriteFile(p, []byte("#!/bin/sh\nexit 0\n"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	out, e := exec.Command("sh", "-c", `set -eu; root=$1; kind=chromium; package_id=org.deepin.browser; `+sandboxBrowserResolver+`printf '%s\n' "$browser"`, "probe", root).CombinedOutput()
+	if e != nil || strings.TrimSpace(string(out)) != p {
+		t.Fatal(string(out), e)
+	}
+}

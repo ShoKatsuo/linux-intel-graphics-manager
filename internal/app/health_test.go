@@ -55,3 +55,11 @@ func TestCodecCapabilityUsesAdvertisedDirection(t *testing.T) {
 		t.Fatal("unsupported capability accepted")
 	}
 }
+
+func TestOpenCLKernelEvidence(t *testing.T) {
+	for _, c := range []struct{ out, want string }{{"OPENCL_KERNEL PASS Intel A\nOPENCL_KERNEL PASS Intel B\n", healthPass}, {"OPENCL_KERNEL PASS Intel A\nOPENCL_KERNEL FAIL Intel B\n", healthFail}, {"OPENCL_KERNEL PASS Intel A\nOPENCL_KERNEL SKIP Intel B\n", healthInfo}, {"OPENCL_GPU 8086 Intel A\n", healthSkip}} {
+		if got := openCLKernelResult(c.out, nil); got.State != c.want {
+			t.Fatal(got)
+		}
+	}
+}

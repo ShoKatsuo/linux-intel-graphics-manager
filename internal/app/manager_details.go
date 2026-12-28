@@ -3,10 +3,12 @@ package app
 import (
 	hw "graphicsmanager.local/community/internal/adapters/outbound/hardware"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type cpuCounters struct{ Total, Idle uint64 }
@@ -34,7 +36,7 @@ func parseCPUStats(value string) cpuCounters {
 }
 func numberAt(paths ...string) *float64 {
 	for _, p := range paths {
-		if v, e := strconv.ParseFloat(read(p), 64); e == nil && v >= 0 {
+		if v, e := strconv.ParseFloat(read(p), 64); e == nil && v >= 0 && !math.IsNaN(v) && !math.IsInf(v, 0) {
 			return &v
 		}
 	}
@@ -61,14 +63,10 @@ func gpuDetails(g *GPU, device string) {
 	g.Subsystem = read(device + "/subsystem_device")
 	g.SubsystemVendor = read(device + "/subsystem_vendor")
 	g.Clock = gpuClock(device)
-	if g.ID == "0xe20b" {
-		g.Kind = "Dedicados"
-	} else if g.ID == "0xa780" || g.ID == "0xa7a0" {
-		g.Kind = "Integrados"
-	}
 
 	if g.Driver == "xe" {
 		if m, e := hw.ReadXeMemory(g.Node); e == nil {
+			g.Kind = "Dedicados"
 			g.VRAM = gib(m.Total)
 			if sample, ok := hw.ReadMemorySample().Devices[g.PCI]; ok && sample.Total == m.Total {
 				m.Used = sample.Used
@@ -85,7 +83,8 @@ func gpuDetails(g *GPU, device string) {
 			return
 		}
 	}
-	if v := numberAt(device + "/mem_info_vram_total"); v != nil {
+	if v := numberAt(device + "/mem_info_vram_total"); v != nil && *v > 0 {
+		g.Kind = "Dedicados"
 		g.VRAM = strconv.FormatFloat(*v/(1<<30), 'f', 1, 64) + " GiB"
 		if u := numberAt(device + "/mem_info_vram_used"); u != nil && *u <= *v {
 			g.VRAMUsed = gib(uint64(*u))
@@ -96,7 +95,11 @@ func gpuDetails(g *GPU, device string) {
 
 func gib(n uint64) string { return strconv.FormatFloat(float64(n)/(1<<30), 'f', 1, 64) + " GiB" }
 
-type gpuMetrics struct{ Clock, Power, Voltage, Temperature, Memory, MemoryFree, Fan, Utilization *float64 }
+type gpuMetrics struct {
+	Clock, Power, Voltage, Temperature, Memory, MemoryFree, Fan, Utilization, SessionBusy, SessionRender *float64
+	PowerSource                                                                                          string
+	XeMemoryUnavailable                                                                                  bool
+}
 type metricsReport struct {
 	CPU  cpuCounters
 	GPUs map[string]gpuMetrics
@@ -104,6 +107,8 @@ type metricsReport struct {
 
 func currentMetrics() metricsReport {
 	sample := hw.ReadMemorySample()
+	session := currentSessionMetrics()
+	now := time.Now()
 	result := metricsReport{CPU: parseCPUStats(read("/proc/stat")), GPUs: map[string]gpuMetrics{}}
 	for _, p := range glob("/sys/class/drm/renderD*") {
 		d := filepath.Join(p, "device")
@@ -115,6 +120,14 @@ func currentMetrics() metricsReport {
 			continue
 		}
 		g := gpuMetrics{Clock: gpuClock(d), Memory: scaled(numberAt(d+"/mem_info_vram_used"), 1<<30), Utilization: numberAt(d + "/gpu_busy_percent")}
+		if v, ok := session[filepath.Base(real)]; ok {
+			g.SessionBusy = v.busiest
+			g.SessionRender = v.render
+		}
+		if total := numberAt(d + "/mem_info_vram_total"); total != nil && g.Memory != nil && *g.Memory <= *total/(1<<30) {
+			n := *total/(1<<30) - *g.Memory
+			g.MemoryFree = &n
+		}
 		if g.Utilization != nil && *g.Utilization > 100 {
 			g.Utilization = nil
 		}
@@ -135,25 +148,26 @@ func currentMetrics() metricsReport {
 				}
 			}
 		}
+		if driver, _ := filepath.EvalSymlinks(d + "/driver"); filepath.Base(driver) == "xe" && g.Memory == nil {
+			g.XeMemoryUnavailable = true
+		}
 		for _, h := range glob(d + "/hwmon/hwmon*") {
 			if g.Power == nil {
 				g.Power = scaled(numberAt(h+"/power1_average", h+"/power1_input"), 1e6)
+				if g.Power != nil {
+					g.PowerSource = "hwmon"
+				} else if g.Power = energyPower(h, now); g.Power != nil {
+					g.PowerSource = "energy"
+				}
 			}
 			if g.Voltage == nil {
-				for _, label := range glob(h + "/in*_label") {
-					if strings.EqualFold(read(label), "GPU") || strings.EqualFold(read(label), "vccgt") {
-						g.Voltage = scaled(numberAt(strings.TrimSuffix(label, "_label")+"_input"), 1000)
-						if g.Voltage != nil {
-							break
-						}
-					}
-				}
+				g.Voltage = gpuVoltage(h)
 			}
 			if g.Fan == nil {
 				g.Fan = numberAt(glob(h + "/fan*_input")...)
 			}
 			if g.Temperature == nil {
-				g.Temperature = scaled(numberAt(h+"/temp1_input"), 1000)
+				g.Temperature = gpuTemperature(h)
 			}
 		}
 		result.GPUs[filepath.Base(real)] = g
