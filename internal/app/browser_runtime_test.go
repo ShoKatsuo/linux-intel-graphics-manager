@@ -6,7 +6,9 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -63,5 +65,42 @@ func TestRegisteredSandboxBrowser(t *testing.T) {
 	}
 	if out, e := exec.Command("sh", "-n", "-c", sandboxBrowserScript).CombinedOutput(); e != nil {
 		t.Fatal(e, string(out))
+	}
+}
+
+func TestSandboxBrowserResolver(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	write := func(path string) {
+		t.Helper()
+		if e := os.MkdirAll(filepath.Dir(path), 0700); e != nil {
+			t.Fatal(e)
+		}
+		if e := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0700); e != nil {
+			t.Fatal(e)
+		}
+	}
+	resolve := func() (string, error) {
+		out, e := exec.Command("sh", "-c", `set -eu; root=$1; kind=firefox; `+sandboxBrowserResolver+`printf '%s\n' "$browser"`, "resolver", root).CombinedOutput()
+		return strings.TrimSpace(string(out)), e
+	}
+	write(filepath.Join(outside, "firefox"))
+	if e := os.MkdirAll(filepath.Join(root, "bin"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.Symlink(filepath.Join(outside, "firefox"), filepath.Join(root, "bin", "firefox")); e != nil {
+		t.Fatal(e)
+	}
+	if out, e := resolve(); e == nil || !strings.Contains(out, "IGM_BROWSER_BINARY_NOT_FOUND") {
+		t.Fatal(out, e)
+	}
+	wanted := filepath.Join(root, "opt", "vendor", "browser", "firefox-nal")
+	write(wanted)
+	if out, e := resolve(); e != nil || out != wanted {
+		t.Fatal(out, e)
+	}
+	write(filepath.Join(root, "other", "nested", "firefox-nal"))
+	if out, e := resolve(); e == nil || !strings.Contains(out, "IGM_BROWSER_BINARY_AMBIGUOUS") {
+		t.Fatal(out, e)
 	}
 }

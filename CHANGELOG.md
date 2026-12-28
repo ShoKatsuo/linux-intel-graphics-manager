@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.7
+
+### Added
+
+- Bounded package-local browser executable discovery with resolved-path validation.
+- Private loopback completion channel for asynchronous native WebGPU checks.
+
+### Changed
+
+- Report missing or ambiguous browser executables and WebGPU timeouts explicitly.
+- Keep optional browser checks independent of driver installation and general graphics health.
+
+### Fixed
+
+- Recognize additional Firefox package executable layouts.
+- Avoid capturing WebGPU results before asynchronous GPU operations finish.
+
+### Notes
+
+- Browser hardware validation remains environment-dependent; no adapter is not a driver failure.
+- Existing drivers, DEB packages and versioned checksums are preserved.
+
 ## 0.6.6
 
 ### Added

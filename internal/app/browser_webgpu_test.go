@@ -2,6 +2,8 @@ package app
 
 import (
 	"errors"
+	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -13,5 +15,35 @@ func TestWebGPUResult(t *testing.T) {
 	}
 	if webGPUResult(`<pre id="igm-webgpu">COMPUTE_OK|intel|1234</pre>`, errors.New("timeout")).State != healthSkip {
 		t.Fatal("timeout accepted")
+	}
+}
+
+func TestWebGPUCompletionEndpoint(t *testing.T) {
+	results := make(chan string, 1)
+	h := webGPUProbeHandler("/private/", results)
+	for _, tc := range []struct {
+		method, path, body string
+		code               int
+	}{
+		{"GET", "/private/", "", 200},
+		{"POST", "/wrong/result", "COMPUTE_OK|intel|1", 404},
+		{"POST", "/private/result", "PENDING", 400},
+		{"POST", "/private/result", "arbitrary", 400},
+		{"POST", "/private/result", strings.Repeat("x", 513), 400},
+		{"POST", "/private/result", "COMPUTE_OK|intel|1", 204},
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))
+		if w.Code != tc.code {
+			t.Fatal(tc, w.Code)
+		}
+	}
+	select {
+	case got := <-results:
+		if got != "COMPUTE_OK|intel|1" {
+			t.Fatal(got)
+		}
+	default:
+		t.Fatal("final result not delivered")
 	}
 }

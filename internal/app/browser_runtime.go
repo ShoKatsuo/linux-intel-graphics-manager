@@ -160,19 +160,51 @@ func sandboxBrowserCommand(a appInstance) (string, []string, bool) {
 	return tool, append(args, sandboxBrowserScript, "igm-browser", root, a.app.probe, probeDataURL(page), firefoxTestPrefs), true
 }
 
+// Resolve only recognised executable names inside the registered package root.
+// The fallback is bounded and never evaluates a desktop launch command.
+const sandboxBrowserResolver = `
+case "$kind" in firefox) names='firefox firefox-esr firefox-nal firefox-bin';; chromium) names='google-chrome google-chrome-stable chromium chromium-browser chrome';; *) exit 91;; esac
+root=$(readlink -f "$root") || exit 92
+[ -d "$root" ] || { echo IGM_BROWSER_PACKAGE_ROOT_NOT_FOUND >&2; exit 92; }
+valid_browser() {
+ [ -f "$1" ] && [ -x "$1" ] || return 1
+ real=$(readlink -f "$1") || return 1
+ case "$real" in "$root"/*) return 0;; *) return 1;; esac
+}
+resolve_browser() {
+ for name in $names; do
+  candidate=$(command -v "$name" 2>/dev/null) || candidate=''
+  if [ -n "$candidate" ] && valid_browser "$candidate"; then printf '%s\n' "$candidate"; return 0; fi
+  for candidate in "$root/bin/$name" "$root/bin/$name/$name" "$root/$name/$name" "$root/lib/$name/$name" "$root/usr/bin/$name" "$root/usr/lib/$name/$name" "$root/opt/firefox/$name" "$root/opt/google/chrome/$name" "$root/lib/chromium/$name"; do
+   if valid_browser "$candidate"; then printf '%s\n' "$candidate"; return 0; fi
+  done
+ done
+ # Match exact basenames, do not follow symlink directories or scan outside the package.
+ command -v find >/dev/null && command -v timeout >/dev/null || return 1
+ for name in $names; do
+  candidates=$(timeout 3 find "$root" -maxdepth 8 \( -type f -o -type l \) -name "$name" -print 2>/dev/null) || continue
+  [ -n "$candidates" ] || continue
+  chosen=''; chosen_real=''
+  while IFS= read -r candidate; do
+   if valid_browser "$candidate"; then
+    if [ -n "$chosen_real" ] && [ "$chosen_real" != "$real" ]; then
+     echo IGM_BROWSER_BINARY_AMBIGUOUS >&2; return 1
+    fi
+    chosen=$candidate; chosen_real=$real
+   fi
+  done <<EOF
+$candidates
+EOF
+  if [ -n "$chosen" ]; then printf '%s\n' "$chosen"; return 0; fi
+ done
+ return 1
+}
+browser=$(resolve_browser) || { echo IGM_BROWSER_BINARY_NOT_FOUND >&2; exit 92; }
+`
+
 const sandboxBrowserScript = `set -eu
 root=$1; kind=$2; url=$3; prefs=$4
-case "$kind" in firefox) names='firefox firefox-esr';; chromium) names='google-chrome google-chrome-stable chromium chromium-browser chrome';; *) exit 91;; esac
-browser=''
-for name in $names; do
- for candidate in "$root/bin/$name" "$root/bin/$name/$name" "$root/$name/$name" "$root/lib/$name/$name" "$root/opt/google/chrome/$name" "$root/lib/chromium/$name"; do
-  if [ -f "$candidate" ] && [ -x "$candidate" ]; then
-   real=$(readlink -f "$candidate") || continue
-   case "$real" in "$root"/*) browser=$candidate; break 2;; esac
-  fi
- done
-done
-[ -n "$browser" ] || { echo IGM_BROWSER_BINARY_NOT_FOUND; exit 92; }
+` + sandboxBrowserResolver + `printf 'IGM_BROWSER_EXECUTABLE=%s\n' "$browser"
 command -v timeout >/dev/null || exit 93
 dir=$(mktemp -d "${TMPDIR:-/tmp}/igm-browser.XXXXXXXX")
 trap 'rm -rf -- "$dir"' EXIT
@@ -202,6 +234,9 @@ func (m *Application) healthSandboxBrowser(a appInstance) HealthCheck {
 	out, e := isolatedProbe(tool, args...)
 	if a.app.probe == "firefox" {
 		for _, line := range strings.Split(out, "\n") {
+			if strings.HasPrefix(line, "IGM_BROWSER_EXECUTABLE=") {
+				m.log(line)
+			}
 			if raw, ok := strings.CutPrefix(line, "IGM_BROWSER_PNG="); ok {
 				if e == nil && len(raw) <= 3*1024*1024 {
 					b, err := base64.StdEncoding.DecodeString(raw)
@@ -218,6 +253,13 @@ func (m *Application) healthSandboxBrowser(a appInstance) HealthCheck {
 		out = out[:8192]
 	}
 	m.log(out)
+	if strings.Contains(out, "IGM_BROWSER_BINARY_NOT_FOUND") || strings.Contains(out, "IGM_BROWSER_PACKAGE_ROOT_NOT_FOUND") {
+		detail := "No se encontró un ejecutable compatible dentro del paquete del navegador."
+		if strings.Contains(out, "IGM_BROWSER_BINARY_AMBIGUOUS") {
+			detail = "Se encontraron varios ejecutables posibles; no se pudo elegir uno con seguridad."
+		}
+		return healthResult(healthSkip, detail, "WebGL 2 / headless")
+	}
 	if a.app.probe == "firefox" {
 		return firefoxImageResult(nil)
 	}
