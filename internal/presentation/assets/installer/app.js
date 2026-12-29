@@ -108,7 +108,7 @@ function installedVersion(name, report) {
         case 'Graphics Driver (Mesa / Vulkan)':return [p.Mesa,p['Vulkan Loader'],p['Mesa local']].filter(Boolean).join(' / ');
         case 'Intel Compute Runtime':return p['Compute sistema']||'';
         case 'Intel Media Driver':return [p['Integración multimedia nativa'],p['Media sistema'],p['Media local'] !== 'No detectado' ? p['Media local'] : ''].filter(Boolean).join(' / ');
-        case 'Graphics Software':return report.PackageVersion||'';
+        case 'Graphics Software':return report.ManagerVersion||'';
         default:return '';
     }
 }
@@ -176,7 +176,7 @@ function update(r) {
     text('candidate', r.GraphicsTarget || p['Mesa candidato APT'] || 'Por comprobar');
     text('oldcompute', p['Compute sistema'] || 'No instalado en el sistema');
     text('oldmedia', [p['Media sistema'],p['Media local'] !== 'No detectado' ? p['Media local'] : ''].filter(Boolean).join(' / ') || 'No instalado');
-    text('oldmanager', r.Installed ? (r.PackageVersion || 'Instalado') : 'No instalado');
+    text('oldmanager', r.Installed ? (r.ManagerVersion || 'Instalado') : 'No instalado');
     for (const [id,target] of [['compute','computeTarget'],['media','mediaTarget']]) {
         const row=driverUpdateRows(r).find(item=>item.ID===id);
         text(target,row ? [row.Candidate?row.Candidate+' · '+tr('Candidato del sistema'):'',row.Upstream?'↑ '+row.Upstream+' · '+tr('Publicado por el proyecto'):''].filter(Boolean).join(' / '):'Por comprobar');
@@ -186,7 +186,7 @@ function update(r) {
     if (!restoredStage && r.LastAction === 'install') { restoredStage = true; if (!configured && stage === 0) page(2); }
     if (!configured && !busy) {
         configured = true;
-        if (!r.Supported) for (const id of ['mesa', 'compute', 'media']) $(id).checked = false;
+        if (!r.Supported || r.Installed) for (const id of ['mesa', 'compute', 'media']) $(id).checked = false;
     }
     text('installstatus', r.Busy ? (r.Prompt ? 'Esperando tu confirmación…' : (/^(Preparando:|Restaurando la protección)/.test(r.Status||'') ? r.Status : 'Comprobando o preparando componentes…')) : 'Operación finalizada');
     text('log', r.Log);

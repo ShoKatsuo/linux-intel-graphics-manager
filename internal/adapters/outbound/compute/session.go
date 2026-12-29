@@ -35,7 +35,7 @@ type sessionReply struct {
 func sessionAction(args []string) bool {
 	switch len(args) {
 	case 1:
-		return args[0] == "refresh-indices" || args[0] == "reboot" || args[0] == "media-build-dependencies" || args[0] == "graphics-build-dependencies"
+		return args[0] == "install-manager" || args[0] == "refresh-indices" || args[0] == "reboot" || args[0] == "media-build-dependencies" || args[0] == "graphics-build-dependencies"
 	case 2:
 		return (args[0] == "maintenance" && (args[1] == "open" || args[1] == "close")) || (args[0] == "integration" && args[1] == "enable")
 	case 4:

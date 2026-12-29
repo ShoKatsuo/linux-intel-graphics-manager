@@ -22,6 +22,7 @@ bash packaging/global/global-graphics self-test
 bash -n packaging/global/global-media
 bash packaging/global/global-media self-test
 ./scripts/test-retention.sh
+./scripts/test-package-split.sh
 ./scripts/test-release-notes.sh
 go vet ./...
 if ! go test -count=1 -json -covermode=atomic -coverpkg=./internal/... -coverprofile="$OUT/coverage.out" ./... > "$OUT/tests.json"; then

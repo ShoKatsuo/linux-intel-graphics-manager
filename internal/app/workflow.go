@@ -27,32 +27,32 @@ type Request struct {
 	Mesa, Compute, Media, InstallManager, AcceptTerms bool
 }
 type Report struct {
-	Busy                                      bool
-	Status, Log, Prompt, Mode                 string
-	IntegrationStatus                         string
-	Assistance                                assistanceCapabilities
-	Health                                    HealthReport
-	AdminStatus, ProtectionStatus             string
-	AdminAuthorized                           bool
-	Maintenance                               maintenance.Status
-	GPUs                                      []GPU
-	System                                    SystemInfo
-	Displays                                  []hw.Display
-	ScannedAt                                 string
-	Packages                                  map[string]string
-	Warnings                                  []string
-	Supported, Installed                      bool
-	SystemChangesRequired                     bool
-	MesaBlocked, ComputeBlocked, MediaBlocked bool
-	Plan                                      string
-	GraphicsTarget                            string
-	AlternativeHWE                            bool
-	RemovalPreview                            []aptplan.Removal
-	RemovalNote                               string
-	Distro, Family, LastAction, Error         string
-	Results                                   map[string]string
-	Updates                                   domain.Report
-	ApplicationVersion, PackageVersion        string
+	Busy                                               bool
+	Status, Log, Prompt, Mode                          string
+	IntegrationStatus                                  string
+	Assistance                                         assistanceCapabilities
+	Health                                             HealthReport
+	AdminStatus, ProtectionStatus                      string
+	AdminAuthorized                                    bool
+	Maintenance                                        maintenance.Status
+	GPUs                                               []GPU
+	System                                             SystemInfo
+	Displays                                           []hw.Display
+	ScannedAt                                          string
+	Packages                                           map[string]string
+	Warnings                                           []string
+	Supported, Installed                               bool
+	SystemChangesRequired                              bool
+	MesaBlocked, ComputeBlocked, MediaBlocked          bool
+	Plan                                               string
+	GraphicsTarget                                     string
+	AlternativeHWE                                     bool
+	RemovalPreview                                     []aptplan.Removal
+	RemovalNote                                        string
+	Distro, Family, LastAction, Error                  string
+	Results                                            map[string]string
+	Updates                                            domain.Report
+	ApplicationVersion, PackageVersion, ManagerVersion string
 }
 type Application struct {
 	mu                       sync.Mutex
@@ -197,7 +197,7 @@ func (m *Application) preflight(r Request) error {
 		plan += "\nVídeo: se resolverá la última publicación estable de Intel. Cuando sea necesario se compilarán Media Driver, LibVA, GmmLib y vainfo para una activación nativa validada, conservando las bibliotecas de la distribución.\n"
 	}
 	if r.InstallManager {
-		plan += "\nGraphics Software: verificar acceso a la aplicación."
+		plan += "\nGraphics Software: descargar e instalar el paquete independiente de esta publicación; no se modifican los controladores si no se seleccionan."
 	}
 	m.mu.Lock()
 	m.r.Plan = plan
@@ -213,7 +213,7 @@ func (m *Application) driverInstallTasks(r Request) []installTask {
 		{"Graphics Driver (Mesa / Vulkan)", r.Mesa, func() error { return m.installGraphicsIntegrated(r.Mode == "clean") }},
 		{"Intel Compute Runtime", r.Compute, func() error { return m.installNativeCompute(r.Mode == "clean") }},
 		{"Intel Media Driver", r.Media, func() error { return m.installMediaIntegrated(r.Mode == "clean") }},
-		{"Graphics Software", r.InstallManager && product == "installer", installManager},
+		{"Graphics Software", r.InstallManager && product == "installer", func() error { return m.installManagerPackage(r.Mode == "clean") }},
 	}
 }
 func (m *Application) do(r Request) error {

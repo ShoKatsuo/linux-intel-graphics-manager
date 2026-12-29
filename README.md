@@ -10,7 +10,7 @@ An independent graphics driver setup and management project for Linux, initially
 
 - Detects Linux distributions, Intel GPUs and installed graphics components.
 - Plans APT transactions, checks multiarch compatibility, and previews conflicts without removing applications.
-- Repairs the native compute stack through a restricted APT helper and validates the supported local video runtime. Both desktop programs are delivered in the same DEB.
+- Repairs the native compute stack through a restricted APT helper and validates the supported local video runtime. The installer and management application are distributed separately.
 - Offers local recovery and per-application GPU profiles. Experimental native compute changes require a separate approved transaction; other system-wide driver changes and system package rollback remain disabled.
 
 ## Compatibility
@@ -31,9 +31,9 @@ Docker Engine with Compose v2 and BuildKit is required for development. Go and G
 docker compose up --build --exit-code-from builder
 ```
 
-The builder runs Go formatting checks, vet, unit tests, race detection and coverage before generating the DEB in `dist/`. Inspect `reports/build-status.txt` and verify `dist/SHA256SUMS-<version>` before testing a package. See [quality checks](docs/quality.md) for SonarQube; the release profile requires the Quality Gate.
+The builder runs Go formatting checks, vet, unit tests, race detection and coverage before generating the two DEB packages in `dist/`. Inspect `reports/build-status.txt` and verify `dist/SHA256SUMS-<version>` before testing a package. See [quality checks](docs/quality.md) for SonarQube; the release profile requires the Quality Gate.
 
-The DEB installs both applications, using GTK 3 and an embedded WebKitGTK view. It does not launch an external browser. The package manager handles runtime dependencies; the GUI runs as the normal user. Do not run it with sudo. For pre-alpha.9 installations, close both programs and run `/usr/bin/intel-graphics-installer --migrate-manager` once as the desktop user; future DEB upgrades update both applications together.
+Install the `intel-graphics-installer` DEB first. It contains the installer and shared system helpers, not Graphics Software. Open the installer as a normal user and select Graphics Software to download the matching published `intel-graphics-assistant` DEB from GitHub Releases. The existing package identity is retained for the manager to migrate combined installations without deleting the old manager. Installing a newer installer alone does not replace the manager binary. Updating shared helpers may affect shared functionality. Both packages use GTK 3 and embedded WebKitGTK. The manager requires an installer of at least its version; the download is pinned to the installed installer version. Draft releases are not downloadable by the installer.
 
 ## Contributing and reporting issues
 

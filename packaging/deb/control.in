@@ -1,14 +1,15 @@
-Package: intel-graphics-assistant
+Package: intel-graphics-installer
 Version: @VERSION@
 Section: utils
 Priority: optional
 Architecture: amd64
 Maintainer: Linux Graphics Assistant contributors
-Depends: apt, dpkg, libgtk-3-0, libwebkit2gtk-4.1-0, polkitd | policykit-1, pkexec | policykit-1
+Depends: apt, dpkg, ca-certificates, libgtk-3-0, libwebkit2gtk-4.1-0, polkitd | policykit-1, pkexec | policykit-1
+Replaces: intel-graphics-assistant (<< @VERSION@)
 Recommends: libnotify-bin, vulkan-tools, mesa-utils, clinfo, vainfo
 Description: Community assistant for Intel graphics (development preview)
- Installs a graphical diagnostic and update planning assistant. The manager
- is included as a separate executable, updated by the same package.
+ Installs the graphical driver installer and shared administration helpers.
+ Graphics Software is distributed as a separate package.
  Native driver transactions and local GPU accounting are experimental
  and use a restricted privileged helper.
  Independent project; not affiliated with Intel.

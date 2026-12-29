@@ -66,9 +66,8 @@ case "${1:-build}" in
                 rm -f -- "$pending"; exit 1
             fi
         done
-        for artifact in "$WORK/dist/"*.deb; do
-            ./scripts/retain-dist.sh "$DIST" "${artifact##*/}"
-        done
+        deb_version=$(tr '-' '~' < VERSION)
+        ./scripts/retain-dist.sh "$DIST" "intel-graphics-installer_${deb_version}_amd64.deb" "intel-graphics-assistant_${deb_version}_amd64.deb"
         chown "$OWNER:$GROUP" "$DIST/$manifest"
         printf '\nPaquete y reportes generados correctamente.\n'
         ;;

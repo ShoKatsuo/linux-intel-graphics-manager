@@ -32,13 +32,16 @@ jobs:
           set -euo pipefail
           version=$(cat VERSION)
           deb_version=${version/-/\~}
-          deb="intel-graphics-assistant_${deb_version}_amd64.deb"
-          test "$(dpkg-deb -f "dist/$deb" Package)" = intel-graphics-assistant
-          test "$(dpkg-deb -f "dist/$deb" Version)" = "$deb_version"
-          test "$(dpkg-deb -f "dist/$deb" Architecture)" = amd64
+          installer="intel-graphics-installer_${deb_version}_amd64.deb"
+          manager="intel-graphics-assistant_${deb_version}_amd64.deb"
+          for deb in "$installer" "$manager"; do
+            test "$(dpkg-deb -f "dist/$deb" Package)" = "${deb%%_*}"
+            test "$(dpkg-deb -f "dist/$deb" Version)" = "$deb_version"
+            test "$(dpkg-deb -f "dist/$deb" Architecture)" = amd64
+          done
           manifest="SHA256SUMS-$version"
-          (cd dist; sha256sum -c "$manifest"; sha256sum "$deb" | cmp - "$manifest")
-          cp -- "dist/$deb" "dist/$manifest" release-assets/
+          (cd dist; sha256sum -c "$manifest"; sha256sum "$installer" "$manager" | cmp - "$manifest")
+          cp -- "dist/$installer" "dist/$manager" "dist/$manifest" release-assets/
       - uses: actions/upload-artifact@v6
         with:
           name: release-assets
@@ -64,10 +67,11 @@ jobs:
           set -euo pipefail
           version=${GITHUB_REF_NAME#v}
           deb_version=${version/-/\~}
-          deb="intel-graphics-assistant_${deb_version}_amd64.deb"
+          installer="intel-graphics-installer_${deb_version}_amd64.deb"
+          manager="intel-graphics-assistant_${deb_version}_amd64.deb"
           cd release-assets
           manifest="SHA256SUMS-$version"
-          sha256sum "$deb" | cmp - "$manifest"
+          sha256sum "$installer" "$manager" | cmp - "$manifest"
           sha256sum -c "$manifest"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             echo 'Release already exists; no existing assets or notes will be replaced.' >&2
@@ -75,4 +79,4 @@ jobs:
           fi
           args=(--draft --verify-tag --title "Linux Intel Graphics Manager $version" --notes-file RELEASE-NOTES.md)
           if [[ "$version" == *-* ]]; then args+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" "$deb" "$manifest" "${args[@]}"
+          gh release create "$GITHUB_REF_NAME" "$installer" "$manager" "$manifest" "${args[@]}"

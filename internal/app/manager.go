@@ -12,6 +12,22 @@ import (
 func installManager() error {
 	return desktop.MigrateManager(home, desktop.ManagerBinary)
 }
+func (m *Application) installManagerPackage(clean bool) error {
+	db := installed()
+	target := strings.Replace(version, "-", "~", 1)
+	current := db["intel-graphics-assistant:amd64"]
+	if !clean && current == target && exists(desktop.ManagerBinary) {
+		return errComponentCurrent
+	}
+	m.log("Graphics Software: descargando el paquete de la publicación correspondiente al instalador.")
+	if err := m.adminRun("install-manager"); err != nil {
+		return err
+	}
+	if err := installManager(); err != nil {
+		m.log("Graphics Software instalado; se conservó un acceso local que requiere revisión: " + err.Error())
+	}
+	return nil
+}
 func (m *Application) launch(r Request) error {
 	if !in([]string{"system", "graphics", "compute", "media"}, r.Profile) {
 		return errors.New("Perfil desconocido")

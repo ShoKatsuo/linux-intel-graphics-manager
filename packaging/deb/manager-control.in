@@ -1,0 +1,10 @@
+Package: intel-graphics-assistant
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: Linux Graphics Assistant contributors
+Depends: intel-graphics-installer (>= @VERSION@)
+Description: Community graphics management software for Intel hardware
+ Independent graphical diagnostics and management application.
+ Installed separately through Graphics Driver Installer.

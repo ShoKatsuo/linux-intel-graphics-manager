@@ -928,3 +928,6 @@ for (const [source,target] of Object.entries({
   "Las GPU enumeradas devolvieron correctamente los patrones de memoria de prueba. No es una comprobación de toda la VRAM ni de kernels Level Zero.": "The enumerated GPUs returned the test memory patterns correctly. This does not test all VRAM or Level Zero kernels.",
   "Algunas GPU superaron la prueba de memoria; otras no pudieron verificarse.": "Some GPUs passed the memory test; others could not be verified."
 })) translations.set(source,target);
+
+translations.set("Versión objetivo", "Target version");
+translations.set("Licencia completa: /usr/share/doc/intel-graphics-installer/LICENSE", "Full license: /usr/share/doc/intel-graphics-installer/LICENSE");

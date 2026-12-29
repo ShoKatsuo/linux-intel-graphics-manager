@@ -199,7 +199,11 @@ func (m *Application) scan() {
 	m.r.System = system
 	m.r.Displays = displays
 	m.r.Updates = updates.WithPreviousUpstream(m.r.Updates)
-	m.r.PackageVersion = db["intel-graphics-assistant:amd64"]
+	m.r.PackageVersion = db["intel-graphics-installer:amd64"]
+	if m.r.PackageVersion == "" {
+		m.r.PackageVersion = db["intel-graphics-assistant:amd64"]
+	}
+	m.r.ManagerVersion = db["intel-graphics-assistant:amd64"]
 	m.r.ScannedAt = time.Now().Format(time.RFC3339)
 	m.r.ProtectionStatus = protection
 	m.r.Maintenance = maintenance.StatusNow(db)

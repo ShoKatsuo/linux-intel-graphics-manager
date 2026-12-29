@@ -15,7 +15,7 @@ El servicio `builder` ejecuta formato, vet, pruebas, cobertura, race y empaqueta
 
 Para automatización, `docker compose up --build --exit-code-from builder` propaga el código de salida. `docker compose down` retira los contenedores y conserva los archivos generados.
 
-Para probar en un equipo compatible, copia solamente el DEB generado y su `SHA256SUMS-<versión>`. Verifica el checksum e instálalo mediante el gestor de paquetes gráfico o `sudo apt install ./<nombre-del-paquete>.deb`. Ejecuta el asistente desde el menú sin sudo. El DEB actualiza ambos ejecutables. Si vienes de una versión anterior a alpha.9, cierra ambas ventanas y ejecuta `/usr/bin/intel-graphics-installer --migrate-manager` una sola vez como usuario normal para retirar el acceso antiguo reconocido. El diagnóstico APT y la reparación nativa de cómputo son funcionalidades experimentales, no una actualización aprobada para producción.
+Para probar en un equipo compatible, verifica `SHA256SUMS-<versión>` e instala únicamente `intel-graphics-installer_<versión>_amd64.deb` mediante el gestor de paquetes. Abre Graphics Driver Installer como usuario normal y selecciona Graphics Software para descargar el paquete `intel-graphics-assistant` de la publicación pública correspondiente. Se conserva el nombre de paquete anterior para actualizar el Manager existente sin eliminarlo durante la migración. Actualizar el instalador no sustituye el ejecutable del Manager; los auxiliares compartidos sí pertenecen al instalador. Los borradores de GitHub no están disponibles para la descarga.
 
 ## Estructura
 

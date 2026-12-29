@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.13
+
+### Added
+
+- Independent Graphics Driver Installer and Graphics Software Debian packages.
+- Installer-authorized download of the matching published manager package with release metadata, SHA-256 and package identity validation.
+- Isolated Debian package migration and ownership regression checks.
+
+### Changed
+
+- Preserve the existing manager package identity for migration from combined installations.
+- Publish both packages in the versioned SHA-256 manifest and release draft.
+- Default to manager-only selection on existing installations; keep driver operations optional.
+
+### Fixed
+
+- Updating the installer no longer replaces the Graphics Software executable or launcher.
+
+### Notes
+
+- The installer owns shared system helpers; upgrading it may update those helpers without changing the manager binary.
+- The manager download requires a publicly published matching release. Drafts are not accessible to the installer.
+- Existing drivers, user preferences, DEBs and historical checksums are preserved by the package split. Hardware validation remains necessary.
+
 ## 0.6.12
 
 ### Added

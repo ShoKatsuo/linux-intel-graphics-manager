@@ -547,6 +547,9 @@ func Admin(args []string) error {
 	if os.Geteuid() != 0 {
 		return errors.New("administrator authorization required")
 	}
+	if len(args) == 1 && args[0] == "install-manager" {
+		return installPublishedManager()
+	}
 	if mediaActivationRequest(args) || (len(args) == 1 && args[0] == "global-media-restore") {
 		if mediaActivationRequest(args) && !rootSupported() {
 			return errors.New("unsupported system")
