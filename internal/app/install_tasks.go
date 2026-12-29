@@ -61,7 +61,7 @@ func (m *Application) runInstallTasks(tasks []installTask) error {
 			return errors.Join(append(failures, err)...)
 		}
 	}
-	m.log("Operación finalizada. Reinicio opcional; consulta los resultados por componente.")
+	m.log("Operación finalizada. Consulta los resultados por componente; actualizar únicamente Graphics Software no requiere reinicio.")
 	if skipped {
 		m.log("Una o más operaciones fueron omitidas por el usuario.")
 	}

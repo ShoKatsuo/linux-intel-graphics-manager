@@ -67,7 +67,7 @@ case "${1:-build}" in
             fi
         done
         deb_version=$(tr '-' '~' < VERSION)
-        ./scripts/retain-dist.sh "$DIST" "intel-graphics-installer_${deb_version}_amd64.deb" "intel-graphics-assistant_${deb_version}_amd64.deb"
+        ./scripts/retain-dist.sh "$DIST" "intel-graphics-installer_${deb_version}_amd64.deb"
         chown "$OWNER:$GROUP" "$DIST/$manifest"
         printf '\nPaquete y reportes generados correctamente.\n'
         ;;

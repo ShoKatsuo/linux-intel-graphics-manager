@@ -31,9 +31,9 @@ Docker Engine with Compose v2 and BuildKit is required for development. Go and G
 docker compose up --build --exit-code-from builder
 ```
 
-The builder runs Go formatting checks, vet, unit tests, race detection and coverage before generating the two DEB packages in `dist/`. Inspect `reports/build-status.txt` and verify `dist/SHA256SUMS-<version>` before testing a package. See [quality checks](docs/quality.md) for SonarQube; the release profile requires the Quality Gate.
+The builder runs Go formatting checks, vet, unit tests, race detection and coverage before generating the single public installer DEB in `dist/`. Inspect `reports/build-status.txt` and verify `dist/SHA256SUMS-<version>` before testing a package. See [quality checks](docs/quality.md) for SonarQube; the release profile requires the Quality Gate.
 
-Install the `intel-graphics-installer` DEB first. It contains the installer and shared system helpers, not Graphics Software. Open the installer as a normal user and select Graphics Software to download the matching published `intel-graphics-assistant` DEB from GitHub Releases. The existing package identity is retained for the manager to migrate combined installations without deleting the old manager. Installing a newer installer alone does not replace the manager binary. Updating shared helpers may affect shared functionality. Both packages use GTK 3 and embedded WebKitGTK. The manager requires an installer of at least its version; the download is pinned to the installed installer version. Draft releases are not downloadable by the installer.
+Install only the `intel-graphics-installer` DEB. It contains the installer, shared helpers and a private manager package. Select Graphics Software in the installer to verify and install the bundled payload offline. Updating the installer alone preserves the previously installed manager; shared helpers can change. Close and reopen Graphics Software after updating it.
 
 ## Contributing and reporting issues
 

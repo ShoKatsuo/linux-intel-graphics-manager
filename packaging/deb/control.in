@@ -9,7 +9,7 @@ Replaces: intel-graphics-assistant (<< @VERSION@)
 Recommends: libnotify-bin, vulkan-tools, mesa-utils, clinfo, vainfo
 Description: Community assistant for Intel graphics (development preview)
  Installs the graphical driver installer and shared administration helpers.
- Graphics Software is distributed as a separate package.
+ Graphics Software is bundled as a private payload, installed only on request.
  Native driver transactions and local GPU accounting are experimental
  and use a restricted privileged helper.
  Independent project; not affiliated with Intel.

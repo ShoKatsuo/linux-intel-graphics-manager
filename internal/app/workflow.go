@@ -197,7 +197,7 @@ func (m *Application) preflight(r Request) error {
 		plan += "\nVídeo: se resolverá la última publicación estable de Intel. Cuando sea necesario se compilarán Media Driver, LibVA, GmmLib y vainfo para una activación nativa validada, conservando las bibliotecas de la distribución.\n"
 	}
 	if r.InstallManager {
-		plan += "\nGraphics Software: descargar e instalar el paquete independiente de esta publicación; no se modifican los controladores si no se seleccionan."
+		plan += "\nGraphics Software: verificar e instalar el paquete incluido; no necesita conexión ni reinicio. No se modifican los controladores si no se seleccionan."
 	}
 	m.mu.Lock()
 	m.r.Plan = plan

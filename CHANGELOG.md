@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.14
+
+### Added
+
+- Private, checksum-verified manager payload inside the public installer DEB.
+- Installed package and executable verification after manager updates.
+
+### Changed
+
+- Publish one installer DEB and one versioned checksum manifest.
+- Install the bundled manager on explicit selection without depending on a public release or network access.
+
+### Fixed
+
+- Display incomplete installations and their causes instead of a generic completion message.
+- Clarify that manager-only updates require reopening the application, not a system restart.
+
+### Notes
+
+- Existing manager versions remain installed until explicitly updated. Shared helpers belong to the installer.
+- Historical packages and checksums remain unchanged.
+
 ## 0.6.13
 
 ### Added

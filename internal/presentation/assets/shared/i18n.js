@@ -931,3 +931,11 @@ for (const [source,target] of Object.entries({
 
 translations.set("Versión objetivo", "Target version");
 translations.set("Licencia completa: /usr/share/doc/intel-graphics-installer/LICENSE", "Full license: /usr/share/doc/intel-graphics-installer/LICENSE");
+
+for (const [source,target] of Object.entries({
+  "Instalación incompleta": "Installation incomplete",
+  "Instalación pendiente": "Installation pending",
+  "Graphics Software actualizado": "Graphics Software updated",
+  "Cierra y vuelve a abrir Graphics Software. No necesitas reiniciar.": "Close and reopen Graphics Software. No restart is required.",
+  "Preparando: Graphics Software · verificando el paquete incluido.": "Preparing: Graphics Software · verifying the bundled package."
+})) translations.set(source,target);

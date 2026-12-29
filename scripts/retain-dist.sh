@@ -14,7 +14,7 @@ valid(){
     [ "$(dpkg-deb -f "$1" Version 2>/dev/null)" = "$v" ]
 }
 case $# in
-  1) case "$1" in intel-graphics-assistant_*) ;; *) exit 1;; esac ;;
+  1) case "$1" in intel-graphics-installer_*|intel-graphics-assistant_*) ;; *) exit 1;; esac ;;
   2) case "$1:$2" in intel-graphics-installer_*:intel-graphics-assistant_*) ;; *) exit 1;; esac ;;
   *) exit 1;;
 esac

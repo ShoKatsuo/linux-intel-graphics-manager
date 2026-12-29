@@ -16,17 +16,25 @@ func (m *Application) installManagerPackage(clean bool) error {
 	db := installed()
 	target := strings.Replace(version, "-", "~", 1)
 	current := db["intel-graphics-assistant:amd64"]
-	if !clean && current == target && exists(desktop.ManagerBinary) {
+	if !clean && current == target && managerExecutableMatches() {
 		return errComponentCurrent
 	}
-	m.log("Graphics Software: descargando el paquete de la publicación correspondiente al instalador.")
+	m.status("Preparando: Graphics Software · verificando el paquete incluido.")
 	if err := m.adminRun("install-manager"); err != nil {
 		return err
 	}
 	if err := installManager(); err != nil {
 		m.log("Graphics Software instalado; se conservó un acceso local que requiere revisión: " + err.Error())
 	}
+	if installed()["intel-graphics-assistant:amd64"] != target || !managerExecutableMatches() {
+		return errors.New("No se confirmó la versión instalada de Graphics Software; no reinicies para intentar completar la actualización.")
+	}
+	m.log("Graphics Software: versión " + version + " instalada y comprobada. Cierra y vuelve a abrir Graphics Software; no necesita reinicio.")
 	return nil
+}
+func managerExecutableMatches() bool {
+	out, err := capture("", nil, desktop.ManagerBinary, "--version")
+	return err == nil && strings.Contains(out, "Intel Graphics manager "+version+" ")
 }
 func (m *Application) launch(r Request) error {
 	if !in([]string{"system", "graphics", "compute", "media"}, r.Profile) {

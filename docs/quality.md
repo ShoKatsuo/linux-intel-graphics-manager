@@ -45,7 +45,7 @@ Consultar `validation.md` para conocer las comprobaciones realizadas. Fijar dige
 ### Tag-driven release preparation
 
 A pushed version tag (`vX.Y.Z`) triggers `.github/workflows/release.yml`. The
-workflow checks VERSION and the matching CHANGELOG.md section (only relevant headings are required), runs the existing Docker build, checks metadata of both DEBs and the versioned SHA256SUMS manifest,
+workflow checks VERSION and the matching CHANGELOG.md section (only relevant headings are required), runs the existing Docker build, checks metadata of the installer and bundled manager payload and the versioned SHA256SUMS manifest,
 and creates a GitHub release draft. It does not overwrite existing releases or
 publish publicly; the existing artifact review gate still applies. Review the
 exact draft assets before publishing. No personal token is required.

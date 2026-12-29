@@ -548,7 +548,7 @@ func Admin(args []string) error {
 		return errors.New("administrator authorization required")
 	}
 	if len(args) == 1 && args[0] == "install-manager" {
-		return installPublishedManager()
+		return installBundledManager()
 	}
 	if mediaActivationRequest(args) || (len(args) == 1 && args[0] == "global-media-restore") {
 		if mediaActivationRequest(args) && !rootSupported() {

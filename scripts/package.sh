@@ -81,6 +81,8 @@ dpkg-deb --root-owner-group --build "$MANAGER_ROOT" "$WORK/$MANAGER_DEB"
 dpkg-deb -x "$WORK/$MANAGER_DEB" "$WORK/verify-manager"
 test "$(dpkg-deb -f "$WORK/$MANAGER_DEB" Version)" = "$DEB_VERSION"
 test "$(dpkg-deb -f "$WORK/$MANAGER_DEB" Package)" = intel-graphics-assistant
+install -D -m 0644 "$WORK/$MANAGER_DEB" "$ROOT/usr/lib/intel-graphics-assistant/payload/manager.deb"
+sha256sum "$WORK/$MANAGER_DEB" | cut -d ' ' -f 1 > "$ROOT/usr/lib/intel-graphics-assistant/payload/manager.sha256"
 dpkg-deb --root-owner-group --build "$ROOT" "$WORK/$DEB"
 dpkg-deb --info "$WORK/$DEB" > /dev/null
 [ "$(dpkg-deb -f "$WORK/$DEB" Version)" = "$DEB_VERSION" ]
@@ -100,11 +102,13 @@ test -f "$WORK/verify/usr/lib/systemd/system/intel-graphics-integration.timer"
 grep -Fx 'Exec=/usr/bin/intel-graphics-manager' "$WORK/verify-manager/usr/share/applications/intel-graphics-manager-community.desktop"
 exec 9>"$OUT/.publish.lock"
 flock -x 9
-for artifact in "$DEB" "$MANAGER_DEB"; do
+cmp "$WORK/$MANAGER_DEB" "$WORK/verify/usr/lib/intel-graphics-assistant/payload/manager.deb"
+test "$(sha256sum "$WORK/$MANAGER_DEB" | cut -d ' ' -f 1)" = "$(cat "$WORK/verify/usr/lib/intel-graphics-assistant/payload/manager.sha256")"
+for artifact in "$DEB"; do
     pending=$(mktemp "$OUT/.publish-XXXXXXXX")
     if ! install -m 0644 "$WORK/$artifact" "$pending" || ! mv -f -- "$pending" "$OUT/$artifact"; then
         rm -f -- "$pending"; exit 1
     fi
 done
-./scripts/retain-dist.sh "$OUT" "$DEB" "$MANAGER_DEB"
+./scripts/retain-dist.sh "$OUT" "$DEB"
 go version > "$OUT/BUILD-TOOLCHAIN.txt"

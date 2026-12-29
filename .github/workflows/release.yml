@@ -33,15 +33,21 @@ jobs:
           version=$(cat VERSION)
           deb_version=${version/-/\~}
           installer="intel-graphics-installer_${deb_version}_amd64.deb"
-          manager="intel-graphics-assistant_${deb_version}_amd64.deb"
-          for deb in "$installer" "$manager"; do
-            test "$(dpkg-deb -f "dist/$deb" Package)" = "${deb%%_*}"
-            test "$(dpkg-deb -f "dist/$deb" Version)" = "$deb_version"
-            test "$(dpkg-deb -f "dist/$deb" Architecture)" = amd64
-          done
+          test "$(dpkg-deb -f "dist/$installer" Package)" = intel-graphics-installer
+          test "$(dpkg-deb -f "dist/$installer" Version)" = "$deb_version"
+          test "$(dpkg-deb -f "dist/$installer" Architecture)" = amd64
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          dpkg-deb -x "dist/$installer" "$work"
+          payload="$work/usr/lib/intel-graphics-assistant/payload"
+          test "$(dpkg-deb -f "$payload/manager.deb" Package)" = intel-graphics-assistant
+          test "$(dpkg-deb -f "$payload/manager.deb" Version)" = "$deb_version"
+          test "$(dpkg-deb -f "$payload/manager.deb" Architecture)" = amd64
+          test "$(sha256sum "$payload/manager.deb" | cut -d ' ' -f 1)" = "$(cat "$payload/manager.sha256")"
+          test ! -e "$work/usr/bin/intel-graphics-manager"
           manifest="SHA256SUMS-$version"
-          (cd dist; sha256sum -c "$manifest"; sha256sum "$installer" "$manager" | cmp - "$manifest")
-          cp -- "dist/$installer" "dist/$manager" "dist/$manifest" release-assets/
+          (cd dist; sha256sum -c "$manifest"; sha256sum "$installer" | cmp - "$manifest")
+          cp -- "dist/$installer" "dist/$manifest" release-assets/
       - uses: actions/upload-artifact@v6
         with:
           name: release-assets
@@ -68,10 +74,9 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           deb_version=${version/-/\~}
           installer="intel-graphics-installer_${deb_version}_amd64.deb"
-          manager="intel-graphics-assistant_${deb_version}_amd64.deb"
           cd release-assets
           manifest="SHA256SUMS-$version"
-          sha256sum "$installer" "$manager" | cmp - "$manifest"
+          sha256sum "$installer" | cmp - "$manifest"
           sha256sum -c "$manifest"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             echo 'Release already exists; no existing assets or notes will be replaced.' >&2
@@ -79,4 +84,4 @@ jobs:
           fi
           args=(--draft --verify-tag --title "Linux Intel Graphics Manager $version" --notes-file RELEASE-NOTES.md)
           if [[ "$version" == *-* ]]; then args+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" "$installer" "$manager" "$manifest" "${args[@]}"
+          gh release create "$GITHUB_REF_NAME" "$installer" "$manifest" "${args[@]}"

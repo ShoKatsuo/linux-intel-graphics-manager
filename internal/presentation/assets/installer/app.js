@@ -92,7 +92,7 @@ function resultState(status) {
     if (status.startsWith('Conservado')) return ['waiting','Actualización pendiente','Hay una versión nueva, pero todavía no está disponible para una instalación compatible.','↻'];
     if (status.startsWith('Omitido')) return ['waiting','Omitido','Se canceló la operación de este componente.','–'];
     if (status.startsWith('Detenido')) {
-        let message = 'No se pudo completar la operación. Consulta los detalles antes de volver a intentarlo.';
+        let message = status.replace(/^Detenido:\s*/, '');
         if (status.includes('multimedia nativo')) message = 'El controlador de vídeo instalado no pudo inicializarse correctamente.';
         else if (status.includes('invalid archive metadata') || status.includes('archive checksum mismatch') || status.includes('unverified archive')) message = 'No se pudo verificar el archivo del controlador. La instalación de este componente se detuvo antes de aplicarlo.';
         else if (status.includes('APT simulation') || status.includes('downgrade refused') || status.includes('outside compute transaction')) message = 'Los cambios propuestos no superaron las comprobaciones de compatibilidad. No se autorizó ese plan.';
@@ -132,8 +132,9 @@ function finishSummary(r) {
     const attention = Boolean(r.Error || states.includes('attention'));
     const waiting = states.includes('waiting');
     if (!states.length && !r.AdminAuthorized) return ['Autorización necesaria','No se inició la instalación. Vuelve a configuración y solicita autorización nuevamente.'];
-    if (attention) return ['Instalación finalizada','Algunos componentes requieren atención.'];
-    if (waiting) return ['Instalación finalizada','Algunos componentes quedaron pendientes.'];
+    if (attention) return ['Instalación incompleta', r.Error || 'Algunos componentes requieren atención.'];
+    if (waiting) return ['Instalación pendiente','Algunos componentes quedaron pendientes.'];
+    if (r.Results?.['Graphics Software']?.startsWith('Completado') && states.length === 1) return ['Graphics Software actualizado','Cierra y vuelve a abrir Graphics Software. No necesitas reiniciar.'];
     if (states.length && states.every(v => v === 'current')) return ['No hay cambios disponibles','No se encontraron actualizaciones compatibles para los componentes seleccionados.'];
     return ['Instalación finalizada',''];
 }
@@ -199,7 +200,7 @@ function update(r) {
     if (!busy && r.LastAction === 'install' && stage === 2) {
         const [title, message] = finishSummary(r);
         const restartOpen=r.Maintenance?.Phase==='restart-open';
-        text('finishTitle', restartOpen?'Reinicio necesario':'Instalación finalizada'); text('finishText', restartOpen?'Reinicia el equipo y vuelve a abrir el instalador para continuar.':message); show('finishText',restartOpen||Boolean(message));
+        text('finishTitle', restartOpen?'Reinicio necesario':title); text('finishText', restartOpen?'Reinicia el equipo y vuelve a abrir el instalador para continuar.':message); show('finishText',restartOpen||Boolean(message));
         const warn=Boolean(r.Error||Object.values(r.Results||{}).some(v=>['attention','waiting'].includes(resultState(v)[0])));
         $('finishSymbol').textContent=warn?'!':'✓'; $('finishSymbol').className=warn?'warn':'good';
         if (!Object.keys(r.Results||{}).length) text('finishTitle',title);
