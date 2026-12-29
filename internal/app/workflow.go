@@ -292,7 +292,7 @@ func (m *Application) do(r Request) error {
 		}
 		tasks := m.driverInstallTasks(r)
 		installErr := m.runInstallTasks(tasks)
-		if product == "installer" && errors.Is(installErr, maintdomain.ErrRequired) {
+		if product == "installer" && (r.Mesa || r.Compute || r.Media) && errors.Is(installErr, maintdomain.ErrRequired) {
 			if e := m.adminRun("maintenance", "open"); e != nil {
 				return errors.Join(installErr, e)
 			}

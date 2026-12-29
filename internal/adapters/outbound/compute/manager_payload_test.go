@@ -2,10 +2,14 @@ package compute
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"graphicsmanager.local/community/internal/domain/maintenance"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -50,6 +54,31 @@ func TestManagerPayloadRejectsSymlinksAndWritableFiles(t *testing.T) {
 		if f, e := openManagerPayload(p, 128); e == nil {
 			f.Close()
 			t.Fatal("accepted", p)
+		}
+	}
+}
+
+func TestVerifiedManagerUsesNativePackageEntryPoint(t *testing.T) {
+	for _, tc := range []struct {
+		output  string
+		failure error
+	}{{"configured", nil}, {"Read-only file system", errors.New("exit status 1")}, {"package lock held", errors.New("exit status 2")}} {
+		calls := 0
+		err := applyVerifiedManager("/tmp/verified/manager.deb", func(ctx context.Context, cmd string, args ...string) (string, error) {
+			calls++
+			if cmd != "/usr/bin/dpkg" || !reflect.DeepEqual(args, []string{"-i", "/tmp/verified/manager.deb"}) {
+				t.Fatalf("unexpected transaction %s %v", cmd, args)
+			}
+			if _, ok := ctx.Deadline(); ok {
+				t.Fatal("package transaction may not be interrupted by timeout")
+			}
+			return tc.output, tc.failure
+		})
+		if calls != 1 || (err != nil) != (tc.failure != nil) || errors.Is(err, maintenance.ErrRequired) {
+			t.Fatal(calls, err)
+		}
+		if err != nil && !strings.Contains(err.Error(), tc.output) {
+			t.Fatal("missing package failure details", err)
 		}
 	}
 }

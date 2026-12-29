@@ -21,23 +21,31 @@ function page(next) {
     document.querySelector('article').scrollTop = 0;
     buttons();
 }
+function pendingMaintenance(phase) { return ['restart-open','restart-close'].includes(phase); }
+function maintenanceBlocksSelection(phase, needsDrivers) {
+    return needsDrivers && (pendingMaintenance(phase) || phase === 'unknown');
+}
+function driverMaintenanceRequested(r) {
+    return Object.entries(r.Results || {}).some(([name,value]) => name !== 'Graphics Software' && value.startsWith('Conservado: reinicio'));
+}
 function buttons() {
     show('back', stage === 1);
     show('analyze', stage === 1);
     show('next', stage === 0 || stage === 1);
     const phase = report.Maintenance?.Phase || '';
-    const restartMaintenance = ['restart-open','restart-close'].includes(phase);
-    show('reboot', restartMaintenance || (stage === 3 && Object.entries(report.Results || {}).some(([name, value]) => name !== 'Graphics Software' && (value.startsWith('Completado')))));
+    const restartMaintenance = pendingMaintenance(phase);
+    const restartForDrivers = stage === 3 && driverMaintenanceRequested(report) && restartMaintenance;
+    const restartForPreviousMaintenance = stage === 0 && restartMaintenance;
+    show('reboot', restartForPreviousMaintenance || restartForDrivers || (stage === 3 && Object.entries(report.Results || {}).some(([name, value]) => name !== 'Graphics Software' && value.startsWith('Completado'))));
     show('restartHint', stage === 3 && !$('reboot').classList.contains('hidden'));
-    show('reviewFinish', stage === 3 && !restartMaintenance && Boolean(report.Error || Object.values(report.Results || {}).some(v => /^(Conservado|Omitido|Detenido):/.test(v))));
+    show('reviewFinish', stage === 3 && !restartForDrivers && Boolean(report.Error || Object.values(report.Results || {}).some(v => /^(Conservado|Omitido|Detenido):/.test(v))));
     show('retryAuth', (stage === 0 || stage === 1) && !report.AdminAuthorized && !busy);
     text('next', stage === 0 ? 'Continuar' : 'Instalar');
     const needsDrivers = ['mesa','compute','media'].some(id=>$(id).checked);
-    const blocked = ['restart-open','restart-close','unknown'].includes(phase);
-    $('next').disabled = busy || !report.AdminAuthorized || !$('terms').checked || restartMaintenance || (stage === 1 && (!approved || (needsDrivers && blocked)));
+    $('next').disabled = busy || !report.AdminAuthorized || !$('terms').checked || (stage === 1 && (!approved || maintenanceBlocksSelection(phase, needsDrivers)));
     maintenanceControls(phase);
     for (const id of ['analyze', 'back', 'quit', 'reboot', 'tryHWE', 'keepMesa', 'skipBlocked', 'reviewFinish']) $(id).disabled = busy;
-    $('analyze').disabled = busy || !report.AdminAuthorized || restartMaintenance;
+    $('analyze').disabled = busy || !report.AdminAuthorized || maintenanceBlocksSelection(phase, needsDrivers);
     $('checkVersions').disabled = busy || !report.AdminAuthorized || restartMaintenance;
     $('refreshIndices').disabled = busy || !report.AdminAuthorized || restartMaintenance;
     text('quit', stage === 3 ? 'Finalizar' : 'Cancelar');
@@ -51,15 +59,15 @@ function maintenanceControls(phase) {
     const messages = {
         protected:'',
         unsupported:'',
-        'restart-open':'Reinicia el equipo y vuelve a abrir el instalador para continuar con los componentes pendientes.',
+        'restart-open':'Hay una solicitud anterior de mantenimiento pendiente. Solo afecta a las operaciones de controladores; Graphics Software se puede actualizar sin reiniciar.',
         'open-unverified':'No se confirmó el mantenimiento anterior. Se utilizará primero la instalación normal del sistema.',
         ready:'Deepin está en mantenimiento. La protección no se restaurará automáticamente: podría revertir cambios.',
-        'restart-close':'Reinicia para restaurar la protección. Abre el instalador después para verificar las versiones.',
+        'restart-close':'Hay una restauración de protección pendiente. Es independiente de la actualización de Graphics Software.',
         'close-unverified':'No se confirmó la restauración de la protección. Revisa el estado de Solid antes de restaurarla.',
         restored:report.Maintenance?.Changed?'Protección activa. Se detectaron cambios en las versiones después del reinicio; revisa los controladores.':'Protección activa. Las versiones registradas se conservan después del reinicio.',
         unknown:'No se pudo comprobar el estado de protección. No se modificarán los controladores.'
     };
-    show('maintenanceNotice', Boolean(messages[phase]) && (stage===0 || stage===3 || (stage===1 && ['unknown','close-unverified','ready','open-unverified'].includes(phase))));
+    show('maintenanceNotice', Boolean(messages[phase]) && (stage===0 || stage===3 || (stage===1 && ['unknown','close-unverified','ready','open-unverified','restart-open','restart-close'].includes(phase))));
     text('maintenanceText',messages[phase]||'');
 }
 function resetPlan() {
@@ -140,7 +148,7 @@ function finishSummary(r) {
 }
 function presentPlan(r) {
     approved = r.AdminAuthorized && !r.Error && !r.SystemChangesRequired;
-    const blocked = ['restart-open','restart-close','unknown'].includes(r.Maintenance?.Phase) && ['mesa','compute','media'].some(id=>$(id).checked);
+    const blocked = maintenanceBlocksSelection(r.Maintenance?.Phase, ['mesa','compute','media'].some(id=>$(id).checked));
     if (blocked) approved=false;
     const message = (blocked ? 'Hay una operación de mantenimiento pendiente.' : '') || (r.Error ? (!r.AdminAuthorized ? 'Solicita autorización para continuar.' : 'La selección requiere revisión. Consulta los detalles técnicos o cambia los componentes seleccionados.') : '') || (r.SystemChangesRequired ? 'Algunos componentes requieren permisos administrativos. Esta versión todavía no puede instalarlos. Puedes omitirlos y continuar.' : 'Todo listo. Puedes instalar los componentes seleccionados.');
     text('notice', message);
@@ -199,7 +207,7 @@ function update(r) {
     }
     if (!busy && r.LastAction === 'install' && stage === 2) {
         const [title, message] = finishSummary(r);
-        const restartOpen=r.Maintenance?.Phase==='restart-open';
+        const restartOpen=r.Maintenance?.Phase==='restart-open' && driverMaintenanceRequested(r);
         text('finishTitle', restartOpen?'Reinicio necesario':title); text('finishText', restartOpen?'Reinicia el equipo y vuelve a abrir el instalador para continuar.':message); show('finishText',restartOpen||Boolean(message));
         const warn=Boolean(r.Error||Object.values(r.Results||{}).some(v=>['attention','waiting'].includes(resultState(v)[0])));
         $('finishSymbol').textContent=warn?'!':'✓'; $('finishSymbol').className=warn?'warn':'good';
@@ -256,7 +264,7 @@ async function action(name) {
 }
 $('next').onclick = () => {
     if (!report.AdminAuthorized || busy || !$('terms').checked) return;
-    if (['restart-open','restart-close'].includes(report.Maintenance?.Phase)) return;
+    if (stage === 1 && maintenanceBlocksSelection(report.Maintenance?.Phase, ['mesa','compute','media'].some(id=>$(id).checked))) return;
     if (stage === 0) { page(1); action('check-updates'); }
     else if (approved) { page(2); action('install'); }
 };

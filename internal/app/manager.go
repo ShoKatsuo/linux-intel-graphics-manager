@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"graphicsmanager.local/community/internal/adapters/outbound/desktop"
+	"graphicsmanager.local/community/internal/domain/maintenance"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,9 @@ func (m *Application) installManagerPackage(clean bool) error {
 	}
 	m.status("Preparando: Graphics Software · verificando el paquete incluido.")
 	if err := m.adminRun("install-manager"); err != nil {
+		if errors.Is(err, maintenance.ErrRequired) {
+			return errors.New("No se pudo instalar Graphics Software con el servicio administrativo actual. Cierra el instalador y comprueba que su paquete esté actualizado; no se solicitará mantenimiento para este componente.")
+		}
 		return err
 	}
 	if err := installManager(); err != nil {

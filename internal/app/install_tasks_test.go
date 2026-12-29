@@ -94,3 +94,23 @@ func TestDriverInstallTasksAreApplicationIndependent(t *testing.T) {
 		}
 	}
 }
+
+type managerMaintenanceAdmin struct{ calls []string }
+
+func (a *managerMaintenanceAdmin) Alive() bool { return true }
+func (a *managerMaintenanceAdmin) Close()      {}
+func (a *managerMaintenanceAdmin) Run(args ...string) error {
+	a.calls = append(a.calls, strings.Join(args, " "))
+	return maintenance.ErrRequired
+}
+func TestManagerMaintenanceErrorDoesNotRequestRestart(t *testing.T) {
+	old := product
+	product = "installer"
+	defer func() { product = old }()
+	admin := &managerMaintenanceAdmin{}
+	m := &Application{admin: admin}
+	err := m.runInstallTasks([]installTask{{"Graphics Software", true, func() error { return m.installManagerPackage(true) }}})
+	if err == nil || errors.Is(err, maintenance.ErrRequired) || !strings.HasPrefix(m.r.Results["Graphics Software"], "Detenido:") || len(admin.calls) != 1 || admin.calls[0] != "install-manager" {
+		t.Fatal(err, m.r.Results, admin.calls)
+	}
+}

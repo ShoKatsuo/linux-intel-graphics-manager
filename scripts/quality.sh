@@ -13,6 +13,7 @@ fi
 for source in internal/presentation/assets/*/*.js; do
     node --check "$source"
 done
+node scripts/test-installer-maintenance.js
 cc -std=c11 -Wall -Wextra -Werror -fsyntax-only packaging/compute-probe.c
 cc -std=c11 -Wall -Wextra -Werror -fsyntax-only packaging/render-probe.c
 command -v spirv-val >/dev/null || { echo "Missing build dependency: spirv-tools" >&2; exit 1; }

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.15
+
+### Fixed
+
+- Install the verified bundled manager through the native Debian package entrypoint without requesting maintenance solely because /usr is read-only.
+- Allow manager-only updates while earlier driver maintenance is pending and distinguish pending maintenance from manager installation results.
+- Preserve and report package installation errors instead of initiating an unrelated maintenance reboot.
+
+### Notes
+
+- Existing maintenance requests are not automatically cancelled or applied. Existing drivers, historical packages and checksums are preserved.
+
 ## 0.6.14
 
 ### Added

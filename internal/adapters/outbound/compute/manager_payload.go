@@ -13,7 +13,6 @@ import (
 	"syscall"
 	"time"
 
-	"graphicsmanager.local/community/internal/domain/maintenance"
 	"graphicsmanager.local/community/internal/release"
 )
 
@@ -76,10 +75,6 @@ func installBundledManager() error {
 	if current != "" && current != debVersion && AtLeast(current, debVersion) {
 		return errors.New("manager downgrade is not permitted")
 	}
-	var fs syscall.Statfs_t
-	if syscall.Statfs("/usr", &fs) == nil && fs.Flags&1 != 0 {
-		return maintenance.ErrRequired
-	}
 	fmt.Println("Graphics Software: verifying the bundled package (no network download).")
 	manifest, err := openManagerPayload(filepath.Join(managerPayloadDir, "manager.sha256"), 128)
 	if err != nil {
@@ -132,15 +127,9 @@ func installBundledManager() error {
 	if err != nil {
 		return err
 	}
-	if out, e := run(ctx, "/usr/bin/dpkg", "--no-act", "--install", path); e != nil {
-		return fmt.Errorf("manager installation preflight: %w: %s", e, out)
-	}
 	fmt.Printf("Graphics Software: verified; installing %s (previous: %s).\n", debVersion, current)
-	// Do not interrupt a DPKG transaction halfway through.
-	out, err := run(context.Background(), "/usr/bin/dpkg", "--install", path)
-	fmt.Print(out)
-	if err != nil {
-		return fmt.Errorf("manager package installation: %w", err)
+	if err := applyVerifiedManager(path, run); err != nil {
+		return err
 	}
 	if db(context.Background())[managerPackage+":amd64"] != debVersion {
 		return errors.New("manager package was not configured")
@@ -150,5 +139,17 @@ func installBundledManager() error {
 		return errors.New("installed manager executable verification failed")
 	}
 	fmt.Printf("Graphics Software: installed executable and package verified: %s.\n", release.Version)
+	return nil
+}
+
+// Use the distribution's package entrypoint, including on immutable systems.
+// A read-only mount is not evidence that the package manager cannot install.
+// Do not request filesystem maintenance or interrupt a package transaction.
+func applyVerifiedManager(path string, execute func(context.Context, string, ...string) (string, error)) error {
+	out, err := execute(context.Background(), "/usr/bin/dpkg", "-i", path)
+	fmt.Print(out)
+	if err != nil {
+		return fmt.Errorf("manager package installation: %w: %s", err, strings.TrimSpace(out))
+	}
 	return nil
 }

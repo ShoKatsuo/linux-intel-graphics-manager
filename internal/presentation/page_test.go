@@ -72,7 +72,7 @@ func TestIndependentGraphicsSoftwareNavigation(t *testing.T) {
 
 func TestInstallerFinalActionsAndLanguagePreview(t *testing.T) {
 	p := Page("installer", "test")
-	for _, expected := range []string{`show('reboot', restartMaintenance || (stage === 3 &&`, `stage === 3 ? 'Finalizar' : 'Cancelar'`, `id="retryAuth"`, `id="protectionStatus"`, `value="qu"`, `value="pt"`, `value="zh-Hans"`, `id="translationNote"`, `Planned translations`} {
+	for _, expected := range []string{`show('reboot', restartForPreviousMaintenance || restartForDrivers || (stage === 3 &&`, `stage === 3 ? 'Finalizar' : 'Cancelar'`, `id="retryAuth"`, `id="protectionStatus"`, `value="qu"`, `value="pt"`, `value="zh-Hans"`, `id="translationNote"`, `Planned translations`} {
 		if !strings.Contains(p, expected) {
 			t.Fatal("missing", expected)
 		}

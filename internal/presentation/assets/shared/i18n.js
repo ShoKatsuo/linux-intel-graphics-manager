@@ -939,3 +939,6 @@ for (const [source,target] of Object.entries({
   "Cierra y vuelve a abrir Graphics Software. No necesitas reiniciar.": "Close and reopen Graphics Software. No restart is required.",
   "Preparando: Graphics Software · verificando el paquete incluido.": "Preparing: Graphics Software · verifying the bundled package."
 })) translations.set(source,target);
+
+translations.set("Hay una solicitud anterior de mantenimiento pendiente. Solo afecta a las operaciones de controladores; Graphics Software se puede actualizar sin reiniciar.", "A previous maintenance request is pending. It only affects driver operations; Graphics Software can be updated without restarting.");
+translations.set("Hay una restauración de protección pendiente. Es independiente de la actualización de Graphics Software.", "Protection restoration is pending. This is independent of the Graphics Software update.");
