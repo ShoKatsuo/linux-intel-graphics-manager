@@ -23,6 +23,7 @@ typedef struct {
 } device_properties;
 
 #include "level-zero-workload.h"
+#include "level-zero-kernel.h"
 
 static int level_zero(int functional) {
     void *lib = dlopen("libze_loader.so.1", RTLD_NOW | RTLD_LOCAL);
@@ -47,7 +48,8 @@ static int level_zero(int functional) {
             device_properties p = { .stype = 3 };
             if (properties(gs[j], &p) || p.type != 1 || p.vendor != 0x8086) continue;
             printf("LEVEL_ZERO_GPU %04x:%04x API %u.%u %.*s\n", p.vendor, p.device, api >> 16, api & 0xffff, 255, p.name);
-            if (functional) (void)level_zero_memory(lib, ds[i], gs[j], &p);
+            if (functional == 1) (void)level_zero_memory(lib, ds[i], gs[j], &p);
+            if (functional == 2) level_zero_kernel(lib, ds[i], gs[j], &p);
             found++;
         }
     }
@@ -129,10 +131,15 @@ done:
 }
 
 int main(int argc, char **argv) {
-    if (argc > 2 || (argc == 2 && strcmp(argv[1], "--functional") && strcmp(argv[1], "--memory"))) return EXIT_FAILURE;
+    if (argc > 2 || (argc == 2 && strcmp(argv[1], "--functional") && strcmp(argv[1], "--memory") && strcmp(argv[1], "--level-zero-kernel"))) return EXIT_FAILURE;
     if (argc == 2 && !strcmp(argv[1], "--memory")) {
         int ze = level_zero(1);
         printf("Level Zero Intel GPUs: %d; memory test completed\n", ze);
+        return ze > 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+    if (argc == 2 && !strcmp(argv[1], "--level-zero-kernel")) {
+        int ze = level_zero(2);
+        printf("Level Zero Intel GPUs: %d; kernel test completed\n", ze);
         return ze > 0 ? EXIT_SUCCESS : EXIT_FAILURE;
     }
     int functional = argc == 2;

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.12
+
+### Added
+
+- Native Level Zero kernel dispatch with two sets of 256 verified results per GPU and synchronized execution timing.
+- Device-specific OpenGL GLSL vertex and fragment shader workload with 257 triangles per frame, pixel verification and draw timings.
+- Separate Metrics and Benchmarks views with native compute and graphics test shortcuts.
+- Release-note regression checks and build-time validation of the embedded SPIR-V module.
+
+### Changed
+
+- Updated release workflow actions to Node.js 24-compatible checkout and artifact actions.
+- Pause periodic metric sampling while the Benchmarks view is active.
+
+### Fixed
+
+- Release preparation no longer requires empty changelog sections; mismatched tags and missing change entries remain errors.
+
+### Notes
+
+- Physical hardware validation of the new kernel and shader workload is required. Draw timings are synthetic, not presented FPS.
+- Existing graphics drivers, historical DEB packages and versioned checksums are preserved.
+
 ## 0.6.11
 
 ### Added

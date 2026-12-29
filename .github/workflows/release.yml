@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Check tag and prepare notes
@@ -21,12 +21,9 @@ jobs:
         run: |
           set -euo pipefail
           version=$(cat VERSION)
-          [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          bash scripts/test-release-notes.sh
           mkdir -p release-assets
-          bash scripts/release-notes.sh "$version" > release-assets/RELEASE-NOTES.md
-          for heading in Added Changed Fixed Notes; do
-            grep -Fxq "### $heading" release-assets/RELEASE-NOTES.md
-          done
+          bash scripts/prepare-release-notes.sh "$version" "$GITHUB_REF_NAME" > release-assets/RELEASE-NOTES.md
       - name: Build and run existing quality checks
         run: docker compose up --build --abort-on-container-exit --exit-code-from builder builder
       - name: Verify the exact package and checksum
@@ -42,7 +39,7 @@ jobs:
           manifest="SHA256SUMS-$version"
           (cd dist; sha256sum -c "$manifest"; sha256sum "$deb" | cmp - "$manifest")
           cp -- "dist/$deb" "dist/$manifest" release-assets/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: release-assets
           path: release-assets/
@@ -54,7 +51,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: release-assets
           path: release-assets

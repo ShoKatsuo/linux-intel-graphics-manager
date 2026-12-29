@@ -53,6 +53,19 @@ func renderProbeResult(out string, err error) HealthCheck {
 	return healthResult(healthPass, "La GPU dibujó y verificó 120 fotogramas fuera de pantalla. No es una medición de FPS de videojuegos ni de fotogramas presentados.", fmt.Sprintf("%s · 512 × 512 · media %.3f ms · P95 %.3f ms · %.1f dibujos/s (sin presentación ni lectura de píxeles)", renderer, mean, p95, 1000/mean))
 }
 
+func renderShaderProbeResult(out string, err error) HealthCheck {
+	r := renderProbeResult(out, err)
+	if r.State != healthPass {
+		return r
+	}
+	if strings.Count(out, "GL_WORKLOAD SHADERS 257\n") != 1 {
+		return healthResult(healthSkip, "No se verificó la carga GLSL.", "OpenGL")
+	}
+	r.Detail = "La GPU ejecutó shaders de vértices y fragmentos y verificó los píxeles de 120 fotogramas. Es una carga sintética, no FPS de juegos."
+	r.Evidence += " · 257 triángulos por dibujo · GLSL"
+	return r
+}
+
 func (m *Application) healthRender(target string) {
 	for _, g := range gpus() {
 		if g.PCI != target {
@@ -68,6 +81,17 @@ func (m *Application) healthRender(target string) {
 			out, e := isolatedProbe(renderProbe, g.Node)
 			m.log(out)
 			return renderProbeResult(out, e)
+		})
+		m.healthStep("OpenGL · Shaders · "+g.Name, func() HealthCheck {
+			if !g.Access {
+				return healthResult(healthSkip, "No hay acceso al dispositivo gráfico seleccionado.", g.PCI)
+			}
+			if !exists(renderProbe) {
+				return healthToolMissing("render-probe")
+			}
+			out, e := isolatedProbe(renderProbe, g.Node, "--shaders")
+			m.log(out)
+			return renderShaderProbeResult(out, e)
 		})
 		return
 	}

@@ -42,3 +42,17 @@ func TestLevelZeroMemoryResult(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderShaderProbeResult(t *testing.T) {
+	pass := "GL_RENDERER Mesa Intel GPU\nGL_PROBE PASS 120 1.2 2.3\n"
+	marker := "GL_WORKLOAD SHADERS 257\n"
+	if r := renderShaderProbeResult(pass+marker, nil); r.State != healthPass {
+		t.Fatal(r)
+	}
+	if r := renderShaderProbeResult(pass, nil); r.State != healthSkip {
+		t.Fatal(r)
+	}
+	if r := renderShaderProbeResult(pass+marker+marker, nil); r.State != healthSkip {
+		t.Fatal(r)
+	}
+}

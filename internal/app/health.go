@@ -190,7 +190,7 @@ func (m *Application) healthCompute() {
 			if err != nil && !strings.Contains(out, "Level Zero Intel GPUs:") {
 				return healthResult(healthFail, "La comprobación no terminó correctamente.", "")
 			}
-			return healthResult(healthPass, "La API enumera GPU Intel. No se ejecutó un kernel de cómputo.", fmt.Sprintf("%d GPU(s)", n))
+			return healthResult(healthPass, "La API enumera GPU Intel. La ejecución se comprueba por separado.", fmt.Sprintf("%d GPU(s)", n))
 		})
 	}
 	if exists(adapter.Probe) {
@@ -198,6 +198,11 @@ func (m *Application) healthCompute() {
 			out, err := isolatedProbe(adapter.Probe, "--functional")
 			m.log(out)
 			return openCLKernelResult(out, err)
+		})
+		m.healthStep("Level Zero · Ejecución de kernel", func() HealthCheck {
+			out, err := isolatedProbe(adapter.Probe, "--level-zero-kernel")
+			m.log(out)
+			return levelZeroKernelResult(out, err)
 		})
 		m.healthStep("Level Zero · Transferencia de memoria", func() HealthCheck {
 			out, err := isolatedProbe(adapter.Probe, "--memory")

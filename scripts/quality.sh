@@ -15,12 +15,14 @@ for source in internal/presentation/assets/*/*.js; do
 done
 cc -std=c11 -Wall -Wextra -Werror -fsyntax-only packaging/compute-probe.c
 cc -std=c11 -Wall -Wextra -Werror -fsyntax-only packaging/render-probe.c
+command -v spirv-val >/dev/null || { echo "Missing build dependency: spirv-tools" >&2; exit 1; }
 ./scripts/test-native-probes.sh
 bash -n packaging/global/global-graphics
 bash packaging/global/global-graphics self-test
 bash -n packaging/global/global-media
 bash packaging/global/global-media self-test
 ./scripts/test-retention.sh
+./scripts/test-release-notes.sh
 go vet ./...
 if ! go test -count=1 -json -covermode=atomic -coverpkg=./internal/... -coverprofile="$OUT/coverage.out" ./... > "$OUT/tests.json"; then
     cat "$OUT/tests.json" >&2
